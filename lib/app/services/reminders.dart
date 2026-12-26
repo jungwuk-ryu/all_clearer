@@ -97,17 +97,19 @@ class Reminders {
       final exact = await _android?.canScheduleExactNotifications() ?? true;
       final plans = planReminders(tickets, nowUs: now);
       for (final (index, plan) in plans.indexed) {
+        // 안드로이드 알림은 남은 시간을 직접 셉니다. 제목이 낡지 않도록 이름을 적습니다.
+        final live = plan.counts && _android != null;
         await _plugin.zonedSchedule(
           id: 1000 + index,
-          title: plan.title,
-          body: plan.body,
+          title: live ? plan.name : plan.title,
+          body: live ? plan.liveBody : plan.body,
           payload: plan.ticketId,
           scheduledDate: tz.TZDateTime.fromMicrosecondsSinceEpoch(
               tz.UTC, plan.atUs),
           androidScheduleMode: exact
               ? AndroidScheduleMode.exactAllowWhileIdle
               : AndroidScheduleMode.inexactAllowWhileIdle,
-          notificationDetails: const NotificationDetails(
+          notificationDetails: NotificationDetails(
             android: AndroidNotificationDetails(
               'open',
               '오픈 알림',
@@ -115,8 +117,12 @@ class Reminders {
               importance: Importance.max,
               priority: Priority.max,
               category: AndroidNotificationCategory.reminder,
+              when: live ? plan.openUs ~/ 1000 : null,
+              usesChronometer: live,
+              chronometerCountDown: live,
+              timeoutAfter: (plan.untilUs - plan.atUs) ~/ 1000,
             ),
-            iOS: DarwinNotificationDetails(
+            iOS: const DarwinNotificationDetails(
               interruptionLevel: InterruptionLevel.active,
             ),
           ),
@@ -131,15 +137,32 @@ class Reminders {
 class ReminderPlan {
   const ReminderPlan({
     required this.ticketId,
-    required this.atUs,
-    required this.title,
-    required this.body,
+    required this.name,
+    required this.minutes,
+    required this.openUs,
+    required this.untilUs,
   });
 
   final String ticketId;
-  final int atUs;
-  final String title;
-  final String body;
+  final String name;
+
+  /// 오픈 몇 분 전인지.
+  final int minutes;
+  final int openUs;
+
+  /// 이때가 지나면 쓸모가 없어 저절로 치웁니다.
+  final int untilUs;
+
+  int get atUs => openUs - minutes * 60000000;
+
+  /// 한 시간 안쪽이면 알림이 초 단위로 세어 줍니다.
+  bool get counts => minutes <= 60;
+
+  String get _clock => spokenClock(instantOf(openUs));
+
+  String get title => '${reminderLabel(minutes)} 뒤에 열려요';
+  String get body => '$name · $_clock';
+  String get liveBody => '$_clock에 열려요';
 }
 
 /// 걸어야 할 알림을 가까운 순서로 고릅니다. iOS는 앱마다 64개까지만 받습니다.
@@ -148,16 +171,19 @@ List<ReminderPlan> planReminders(List<Ticket> tickets, {required int nowUs}) {
   for (final ticket in tickets) {
     final open = ticket.opening.nextUs(nowUs);
     if (open == null) continue;
-    for (final minutes in ticket.reminders) {
+    // 다음 알림이 오면 앞의 알림은 치웁니다. 마지막 것은 열린 뒤 1분까지 둡니다.
+    var until = open + 60000000;
+    for (final minutes in [...ticket.reminders]..sort()) {
       final at = open - minutes * 60000000;
-      if (at <= nowUs) continue;
-      final when = spokenClock(instantOf(open));
+      if (at <= nowUs) break;
       plans.add(ReminderPlan(
         ticketId: ticket.id,
-        atUs: at,
-        title: '${reminderLabel(minutes)} 뒤에 열려요',
-        body: '${ticket.displayTitle} · $when',
+        name: ticket.displayTitle,
+        minutes: minutes,
+        openUs: open,
+        untilUs: until,
       ));
+      until = at;
     }
   }
   plans.sort((a, b) => a.atUs.compareTo(b.atUs));

@@ -49,6 +49,18 @@ void main() {
       ]);
       expect(plans.first.title, '10분 뒤에 열려요');
       expect(plans.first.body, '공연 a · 오후 8시');
+      expect(plans.first.liveBody, '오후 8시에 열려요');
+    });
+
+    test('다음 알림이 오면 앞의 알림을 치우고, 마지막 것은 열린 뒤에 치운다', () {
+      final plans = planReminders([
+        _ticket('a', kst(2027, 1, 6, 20), reminders: {1440, 60, 10}),
+      ], nowUs: kst(2027, 1, 5, 12).epochUs);
+      expect([for (final p in plans) (p.minutes, p.untilUs, p.counts)], [
+        (1440, kst(2027, 1, 6, 19).epochUs, false),
+        (60, kst(2027, 1, 6, 19, 50).epochUs, true),
+        (10, kst(2027, 1, 6, 20, 1).epochUs, true),
+      ]);
     });
 
     test('이미 열린 티켓은 조용하다', () {
