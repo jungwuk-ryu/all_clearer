@@ -180,7 +180,8 @@ class WebPip implements PipOutput {
       ..fillStyle = (flash ? '#0b0c12' : '#ffffff').toJS
       ..fillRect(w * .06, line, w * .88, h * .008);
 
-    final view = countdownText(left, scene.beatAtUs - now);
+    final view = countdownText(left, scene.beatAtUs - now,
+        nowUs: now + scene.clockOffsetUs);
     final size = h * view.scale * .62;
     context
       ..textAlign = 'center'

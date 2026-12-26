@@ -114,7 +114,7 @@ class LiveGeometry {
       hint: Rect.fromLTRB(
           stageBox.left, lineY + 26, stageBox.right, lineY + 86),
       side: side,
-      maxDigits: math.min(stageBox.width * .62, 440),
+      maxDigits: math.min(stageBox.width * .58, 440),
       stage: StageGeometry(
         digits: Rect.fromLTRB(
             stageBox.left, under, stageBox.right, clock.top - 8),

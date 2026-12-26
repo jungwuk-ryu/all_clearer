@@ -24,7 +24,7 @@ void main() {
 예매 취소 마감 : 2027년 2월 19일(금) 오후 5시까지
 https://ticket.melon.com/performance/index.htm?prodId=210000
 ''');
-    expect(n.title, '첫 번째 궤도');
+    expect(n.title, '별빛밴드 단독 콘서트 〈첫 번째 궤도〉');
     expect(n.site!.name, '멜론티켓');
     expect(n.category, TicketCategory.show);
     expect(n.url!.host, 'ticket.melon.com');

@@ -17,8 +17,9 @@ class CountdownText {
   final double scale;
 }
 
-/// [leftUs]는 오픈까지, [beatUs]는 누르라는 신호까지 남은 시간입니다.
-CountdownText countdownText(int leftUs, int beatUs) {
+/// [leftUs]는 오픈까지, [beatUs]는 누르라는 신호까지 남은 시간이고, [nowUs]는 지금
+/// (epoch µs)입니다.
+CountdownText countdownText(int leftUs, int beatUs, {required int nowUs}) {
   if (beatUs <= 0) {
     if (beatUs > -2600000) return const CountdownText('GO', 151, 1000, 1);
     final past = -leftUs;
@@ -40,11 +41,10 @@ CountdownText countdownText(int leftUs, int beatUs) {
   final seconds = (leftUs / 1000000).ceil();
   if (seconds < 3600) return CountdownText(_clock(seconds), 96, 600, .84);
   if (seconds < 86400) return CountdownText(_clock(seconds), 70, 540, .62);
-  return CountdownText('D-${_days(seconds)}', 96, 620, .8);
+  // 디데이는 남은 시간이 아니라 달력으로 셉니다. 내일 열리면 언제 보아도 D-1입니다.
+  final days = daysBetween(instantOf(nowUs), instantOf(nowUs + leftUs));
+  return CountdownText('D-$days', 96, 620, .8);
 }
-
-/// 24시간이 넘게 남았으면 날짜로 셉니다.
-int _days(int seconds) => (seconds / 86400).ceil();
 
 String _tenths(int us) {
   final tenths = us ~/ 100000;

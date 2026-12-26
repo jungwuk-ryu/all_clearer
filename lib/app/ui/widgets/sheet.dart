@@ -6,6 +6,7 @@ import '../design/app_icons.dart';
 import '../design/layout.dart';
 import '../design/tokens.dart';
 import 'buttons.dart';
+import 'prose.dart';
 
 /// 아래에서 올라오는 시트. 넓은 화면에서는 가운데에 뜹니다.
 Future<T?> showAppSheet<T>(
@@ -127,11 +128,33 @@ class SheetScaffold extends StatelessWidget {
             children: children,
           ),
         ),
-        if (footer != null)
+        if (footer != null) ...[
+          // 굴러 내려가는 내용이 버튼 앞에서 뚝 잘리지 않게 합니다.
+          SizedBox(
+            height: 0,
+            child: OverflowBox(
+              alignment: Alignment.bottomCenter,
+              minHeight: 26,
+              maxHeight: 26,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [colors.raised.withValues(alpha: 0), colors.raised],
+                    ),
+                  ),
+                  child: const SizedBox.expand(),
+                ),
+              ),
+            ),
+          ),
           Padding(
             padding: EdgeInsets.fromLTRB(20, 8, 20, 14 + bottom),
             child: footer,
           ),
+        ],
       ],
     );
   }
@@ -164,7 +187,7 @@ Future<bool> confirm(
           ],
         ),
         children: [
-          Text(message,
+          Prose(message,
               style: AppText.body
                   .copyWith(color: AppColors.of(context).textDim)),
         ],

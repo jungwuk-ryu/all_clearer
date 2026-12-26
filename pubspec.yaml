@@ -73,6 +73,7 @@ flutter:
 
   assets:
     - assets/fonts/OFL.txt
+    - assets/fonts/PHOSPHOR.txt
 
   shaders:
     - shaders/glass.frag

@@ -11,6 +11,7 @@ import '../widgets/sheet.dart';
 import '../widgets/site_mark.dart';
 import '../widgets/surfaces.dart';
 import '../widgets/text_field.dart';
+import '../widgets/prose.dart';
 
 /// 예매처를 찾거나 주소를 직접 넣습니다.
 class SitePicker extends StatefulWidget {
@@ -129,7 +130,7 @@ class _SitePickerState extends State<SitePicker> {
             ),
           ],
           const SizedBox(height: 4),
-          Text(
+          Prose(
             '목록에 없는 곳은 주소를 그대로 붙여넣으세요. 학교 수강신청 페이지도 돼요.',
             style: AppText.caption.copyWith(color: colors.textFaint),
           ),
@@ -143,7 +144,7 @@ class _SitePickerState extends State<SitePicker> {
                 Text('찾는 곳이 없어요',
                     style: AppText.heading.copyWith(color: colors.text)),
                 const SizedBox(height: 4),
-                Text(
+                Prose(
                   '주소창의 주소를 붙여넣어 보세요.\n예: ticket.example.com',
                   textAlign: TextAlign.center,
                   style: AppText.body.copyWith(color: colors.textDim),
@@ -243,9 +244,10 @@ class TileLabel extends StatelessWidget {
           mark,
           const SizedBox(height: 7),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 3),
+            padding: const EdgeInsets.symmetric(horizontal: 1),
             child: Text(
-              text,
+              // 좁은 칸에서는 학교 이름만으로도 충분합니다.
+              text.replaceFirst(RegExp(r' (수강신청|포털)$'), ''),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: AppText.tiny

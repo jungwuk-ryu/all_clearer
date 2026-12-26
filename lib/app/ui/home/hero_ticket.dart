@@ -249,10 +249,10 @@ class _TicketStageState extends State<TicketStage>
                         canvasDigits: _digits,
                         showSun: false,
                         flash: false,
-                        maxDigits: 128,
+                        maxDigits: 118,
                         geometry: StageGeometry(
                           digits: Rect.fromLTRB(
-                              22, 58, box.maxWidth - 22, cut - 16),
+                              26, 60, box.maxWidth - 26, cut - 22),
                           lineY: cut,
                           sunX: box.maxWidth / 2,
                         ),
@@ -262,7 +262,7 @@ class _TicketStageState extends State<TicketStage>
                 )
               else
                 Positioned.fromRect(
-                  rect: Rect.fromLTRB(22, 58, box.maxWidth - 22, cut - 14),
+                  rect: Rect.fromLTRB(26, 60, box.maxWidth - 26, cut - 20),
                   child: Center(child: widget.center),
                 ),
               Positioned(left: 20, right: 18, top: 18, child: widget.header),

@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
@@ -75,7 +76,6 @@ class Glass extends StatelessWidget {
               radius: radius,
               tint: tint ?? colors.glassTint,
               light: colors.glassLight,
-              pixelRatio: MediaQuery.devicePixelRatioOf(context),
               child: content,
             )
           : ClipPath(
@@ -158,7 +158,6 @@ class _Lens extends SingleChildRenderObjectWidget {
     required this.radius,
     required this.tint,
     required this.light,
-    required this.pixelRatio,
     required super.child,
   });
 
@@ -166,7 +165,6 @@ class _Lens extends SingleChildRenderObjectWidget {
   final double radius;
   final Color tint;
   final double light;
-  final double pixelRatio;
 
   @override
   RenderObject createRenderObject(BuildContext context) => _RenderLens(
@@ -174,7 +172,6 @@ class _Lens extends SingleChildRenderObjectWidget {
         radius: radius,
         tint: tint,
         light: light,
-        pixelRatio: pixelRatio,
       );
 
   @override
@@ -182,8 +179,7 @@ class _Lens extends SingleChildRenderObjectWidget {
     render
       ..radius = radius
       ..tint = tint
-      ..light = light
-      ..pixelRatio = pixelRatio;
+      ..light = light;
   }
 }
 
@@ -193,10 +189,10 @@ class _RenderLens extends RenderProxyBox {
     required this._radius,
     required this._tint,
     required this._light,
-    required this._pixelRatio,
   });
 
   final ui.FragmentShader _shader;
+  final _lens = LayerHandle<_LensLayer>();
 
   double _radius;
   set radius(double value) {
@@ -219,18 +215,12 @@ class _RenderLens extends RenderProxyBox {
     markNeedsPaint();
   }
 
-  double _pixelRatio;
-  set pixelRatio(double value) {
-    if (_pixelRatio == value) return;
-    _pixelRatio = value;
-    markNeedsPaint();
-  }
-
   @override
   bool get alwaysNeedsCompositing => child != null;
 
   @override
   void dispose() {
+    _lens.layer = null;
     _shader.dispose();
     super.dispose();
   }
@@ -238,24 +228,79 @@ class _RenderLens extends RenderProxyBox {
   @override
   void paint(PaintingContext context, Offset offset) {
     if (child == null || size.isEmpty) return;
-    // 셰이더는 화면 전체의 픽셀 좌표로 계산합니다.
-    final scale = _pixelRatio;
-    final origin = MatrixUtils.transformRect(
-        getTransformTo(null), Offset.zero & size);
-    final center = origin.center * scale;
-    final half = Offset(origin.width / 2, origin.height / 2) * scale;
-    final ratio = origin.width / size.width;
-    final r = _radius.clamp(0.0, size.shortestSide / 2) * ratio * scale;
-    final bevel = (size.shortestSide * .30).clamp(8.0, 20.0) * ratio * scale;
-    var i = 2; // 0, 1은 엔진이 채우는 uSize입니다.
-    for (final v in [
-      center.dx, center.dy, half.dx, half.dy, r, //
-      bevel, bevel * 1.15, scale * ratio, _light,
-      _tint.r, _tint.g, _tint.b, _tint.a,
-    ]) {
-      _shader.setFloat(i++, v);
+    final bounds = Offset.zero & size;
+    final radius = _radius.clamp(0.0, size.shortestSide / 2);
+    layer = context.pushClipRSuperellipse(
+      needsCompositing,
+      offset,
+      bounds,
+      RSuperellipse.fromRectAndRadius(bounds, Radius.circular(radius)),
+      (context, offset) {
+        final lens = _lens.layer ??= _LensLayer(_shader);
+        lens
+          ..rect = offset & size
+          ..radius = radius
+          ..tint = _tint
+          ..light = _light;
+        context.pushLayer(lens, super.paint, offset);
+      },
+      oldLayer: layer as ClipRSuperellipseLayer?,
+    );
+  }
+}
+
+/// 화면을 합치는 순간에 렌즈의 자리를 정하는 레이어.
+///
+/// 셰이더는 화면 전체의 픽셀 좌표로 계산하므로 유리가 화면 어디에 있는지 알아야
+/// 합니다. 그리는 순간에 정해 두면 화면 전환처럼 레이어만 움직일 때 자리가 어긋나기
+/// 때문에, 매 프레임 합칠 때마다 다시 셉니다.
+class _LensLayer extends ContainerLayer {
+  _LensLayer(this._shader);
+
+  final ui.FragmentShader _shader;
+
+  /// 부모 레이어에서 본 유리의 자리.
+  Rect rect = Rect.zero;
+  double radius = 0;
+  Color tint = const Color(0x00000000);
+  double light = 0;
+
+  ui.ImageFilter? _filter;
+  List<double> _aimed = const [];
+
+  @override
+  bool get alwaysNeedsAddToScene => true;
+
+  Matrix4 _toScreen() {
+    final chain = <ContainerLayer>[];
+    for (ContainerLayer? a = parent; a != null; a = a.parent) {
+      chain.add(a);
     }
-    final filter = ui.ImageFilter.compose(
+    final transform = Matrix4.identity();
+    for (var i = chain.length - 1; i > 0; i--) {
+      chain[i].applyTransform(chain[i - 1], transform);
+    }
+    if (chain.isNotEmpty) chain.first.applyTransform(this, transform);
+    return transform;
+  }
+
+  ui.ImageFilter _aim() {
+    final box = MatrixUtils.transformRect(_toScreen(), rect);
+    final scale = box.width / rect.width;
+    final bevel = (rect.shortestSide * .30).clamp(8.0, 20.0) * scale;
+    final values = [
+      box.center.dx, box.center.dy, box.width / 2, box.height / 2, //
+      radius * scale, bevel, bevel * 1.15, scale, light,
+      tint.r, tint.g, tint.b, tint.a,
+    ];
+    final ready = _filter;
+    if (ready != null && listEquals(values, _aimed)) return ready;
+    _aimed = values;
+    // 0번과 1번은 엔진이 채우는 uSize입니다.
+    for (final (i, v) in values.indexed) {
+      _shader.setFloat(i + 2, v);
+    }
+    return _filter = ui.ImageFilter.compose(
       outer: ui.ImageFilter.shader(_shader),
       inner: ui.ImageFilter.blur(
         sigmaX: 2.6,
@@ -263,17 +308,15 @@ class _RenderLens extends RenderProxyBox {
         tileMode: TileMode.mirror,
       ),
     );
-    final shape = RSuperellipse.fromRectAndRadius(
-        Offset.zero & size, Radius.circular(_radius.clamp(0.0, size.shortestSide / 2)));
-    layer = context.pushClipRSuperellipse(
-      needsCompositing,
-      offset,
-      Offset.zero & size,
-      shape,
-      (context, offset) {
-        context.pushLayer(BackdropFilterLayer(filter: filter), super.paint, offset);
-      },
-      oldLayer: layer as ClipRSuperellipseLayer?,
+  }
+
+  @override
+  void addToScene(ui.SceneBuilder builder) {
+    engineLayer = builder.pushBackdropFilter(
+      _aim(),
+      oldLayer: engineLayer as ui.BackdropFilterEngineLayer?,
     );
+    addChildrenToScene(builder);
+    builder.pop();
   }
 }

@@ -15,6 +15,7 @@ import '../widgets/buttons.dart';
 import '../widgets/horizon.dart';
 import '../widgets/stub_card.dart';
 import '../widgets/toast.dart';
+import '../widgets/prose.dart';
 
 /// 끝난 티켓을 뜯어 티켓북에 넣습니다.
 Future<void> finishTicket(
@@ -240,7 +241,7 @@ class _ResultSceneState extends State<ResultScene>
           style: AppText.display.copyWith(color: colors.text),
         ),
         const SizedBox(height: 6),
-        Text(
+        Prose(
           _won
               ? '티켓북에 넣어 두었어요.'
               : '예매 이틀 뒤, 입금하지 않은 표가 취소되면서 다시 풀리곤 해요. '

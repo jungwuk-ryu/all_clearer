@@ -6,6 +6,7 @@ import '../design/app_icons.dart';
 import '../design/tokens.dart';
 import '../widgets/buttons.dart';
 import 'result_scene.dart';
+import '../widgets/prose.dart';
 
 /// 열린 뒤에 결과를 묻습니다.
 class ResultPanel extends StatelessWidget {
@@ -26,7 +27,7 @@ class ResultPanel extends StatelessWidget {
         Text('어떻게 됐어요?',
             style: AppText.title.copyWith(color: colors.text)),
         const SizedBox(height: 4),
-        Text('천천히 답해도 돼요. 표부터 잡으세요.',
+        Prose('천천히 답해도 돼요. 표부터 잡으세요.',
             style: AppText.body.copyWith(color: colors.textDim)),
         const SizedBox(height: 18),
         AppButton('잡았어요',

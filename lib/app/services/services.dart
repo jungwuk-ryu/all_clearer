@@ -16,6 +16,7 @@ import '../platform/soloud_sound.dart';
 import '../platform/voice_output.dart';
 import 'ad_service.dart';
 import 'reminders.dart';
+import 'spotlight.dart';
 import 'telemetry.dart';
 
 /// 화면이 쓰는 모든 것.
@@ -52,6 +53,10 @@ class AppServices {
   final Reminders reminders;
   final Telemetry telemetry;
   final AdService ads;
+
+  /// 지금 신호와 작은 창을 쓰는 화면.
+  final Spotlight spotlight = Spotlight();
+
   /// 터치가 일어난 순간을 읽습니다.
   final EventClock pointers;
 

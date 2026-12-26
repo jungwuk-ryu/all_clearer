@@ -11,13 +11,25 @@ import 'pip_view.dart';
 
 /// 티켓 한 장의 카운트다운을 화면 가득 보여줍니다.
 class LiveScreen extends StatefulWidget {
-  const LiveScreen({super.key, required this.ticket});
+  const LiveScreen({super.key, required this.ticket, this.session});
 
   final Ticket ticket;
+
+  /// 이미 돌고 있는 카운트다운을 이어받을 때. 닫아도 끝내지 않습니다.
+  final LiveSession? session;
 
   static Future<void> open(BuildContext context, Ticket ticket) =>
       Navigator.of(context, rootNavigator: true)
           .push(SceneRoute<void>(builder: (_) => LiveScreen(ticket: ticket)));
+
+  /// 한 칸에 있던 카운트다운을 화면 가득 키웁니다.
+  static Future<void> expand(BuildContext context, LiveSession session) async {
+    session.expanded = true;
+    await Navigator.of(context, rootNavigator: true).push(SceneRoute<void>(
+        builder: (_) =>
+            LiveScreen(ticket: session.ticket, session: session)));
+    session.expanded = false;
+  }
 
   @override
   State<LiveScreen> createState() => _LiveScreenState();
@@ -25,7 +37,8 @@ class LiveScreen extends StatefulWidget {
 
 class _LiveScreenState extends State<LiveScreen> {
   late final AppServices _services = AppScope.of(context);
-  late final LiveSession _session = LiveSession(_services, widget.ticket);
+  late final LiveSession _session =
+      widget.session ?? LiveSession(_services, widget.ticket);
 
   @override
   void didChangeDependencies() {
@@ -35,7 +48,7 @@ class _LiveScreenState extends State<LiveScreen> {
 
   @override
   void dispose() {
-    _session.dispose();
+    if (widget.session == null) _session.dispose();
     super.dispose();
   }
 

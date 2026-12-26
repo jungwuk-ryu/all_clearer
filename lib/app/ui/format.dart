@@ -1,5 +1,6 @@
 import '../core/time/sync_types.dart';
 import '../core/time/time_source.dart';
+import '../core/timing/countdown_text.dart';
 import '../core/timing/kst.dart';
 import '../core/timing/opening.dart';
 import '../data/ticket.dart';
@@ -10,9 +11,10 @@ String errorText(int us) {
   return '±${(us / 1000).ceil()}ms';
 }
 
-/// `12ms`, 1초가 넘으면 `1.2초`.
+/// `12ms`, 1초가 넘으면 `1.2초`, 1분이 넘으면 `3분`.
 String durationText(int us) {
   final abs = us.abs();
+  if (abs >= 60000000) return spokenDuration(abs);
   if (abs >= 1000000) return '${(abs / 1e6).toStringAsFixed(1)}초';
   return '${(abs / 1000).round()}ms';
 }

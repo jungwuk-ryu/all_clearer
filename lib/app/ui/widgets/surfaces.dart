@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../design/app_icons.dart';
 import '../design/tokens.dart';
 import 'pressable.dart';
+import 'prose.dart';
 
 /// 바탕 위에 놓인 둥근 면.
 class Panel extends StatelessWidget {
@@ -114,7 +115,7 @@ class ListRow extends StatelessWidget {
                           .copyWith(color: titleColor ?? colors.text)),
                   if (subtitle != null) ...[
                     const SizedBox(height: 1),
-                    Text(subtitle!,
+                    Prose(subtitle!,
                         style: AppText.caption.copyWith(color: colors.textDim)),
                   ],
                 ],

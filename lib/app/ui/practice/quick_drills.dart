@@ -54,21 +54,27 @@ class _QuickDrillScreenState extends State<QuickDrillScreen> {
         title: widget.drill.label,
         steps: _started && !_finished ? _rounds : 0,
         step: _times.length,
-        child: !_started
+        line: !_started
+            ? DrillIntro.geometryOf(context).line
+            : _finished
+                ? DrillResult.geometryOf(context).line
+                : null,
+        page: !_started
             ? _intro()
             : _finished
                 ? _result()
-                : AnimatedSwitcher(
-                    duration: Motion.normal,
-                    child: KeyedSubtree(
-                      key: ValueKey(_times.length),
-                      child: _captcha ? _captchaRound() : _seatRound(),
-                    ),
-                  ),
+                : null,
+        child: _started && !_finished
+            ? KeyedSubtree(
+                key: ValueKey(_times.length),
+                child: _captcha ? _captchaRound() : _seatRound(),
+              )
+            : null,
       );
 
   Widget _intro() => _captcha
       ? DrillIntro(
+          lift: 34,
           art: ClipRRect(
             borderRadius: BorderRadius.circular(22),
             child: const SizedBox(
@@ -84,7 +90,8 @@ class _QuickDrillScreenState extends State<QuickDrillScreen> {
           onStart: _start,
         )
       : DrillIntro(
-          art: Icon(AppIcons.seatFill, size: 84, color: Beam.colors[0]),
+          lift: 8,
+          art: Icon(AppIcons.seatFill, size: 104, color: Beam.colors[0]),
           headline: '망설이는 사이에\n자리가 사라져요',
           detail: '가장 좋은 자리보다 눈에 띈 자리를 바로 확정하세요. '
               '고른 뒤에도 확정 전까지는 빼앗길 수 있어요. 세 판을 해요.',

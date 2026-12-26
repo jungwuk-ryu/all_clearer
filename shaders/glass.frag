@@ -40,10 +40,6 @@ void main() {
   vec2 frag = FlutterFragCoord().xy;
   vec2 p = frag - uCenter;
   float d = roundedBox(p, uHalf, uRadius);
-  if (d > 1.0) {
-    fragColor = vec4(look(frag), 1.0);
-    return;
-  }
 
   // 바깥을 향하는 방향.
   float e = 0.75;
@@ -76,5 +72,6 @@ void main() {
   float sheen = smoothstep(0.35, 1.0, t) * max(facing, 0.0) * 0.12;
   color += (rim * 0.62 + sheen) * uLight;
 
-  fragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
+  // 유리 바깥은 원래 풍경 그대로 둡니다.
+  fragColor = vec4(d > 1.0 ? look(frag) : clamp(color, 0.0, 1.0), 1.0);
 }

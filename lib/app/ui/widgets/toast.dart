@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import '../design/app_icons.dart';
 import '../design/glass.dart';
 import '../design/tokens.dart';
+import 'prose.dart';
 
 OverlayEntry? _current;
 
@@ -104,7 +105,7 @@ class _ToastState extends State<_Toast> with SingleTickerProviderStateMixin {
                       Icon(widget.icon, size: 18, color: colors.text),
                       const SizedBox(width: 9),
                       Flexible(
-                        child: Text(widget.text,
+                        child: Prose(widget.text,
                             style: AppText.label.copyWith(
                                 color: colors.text,
                                 decoration: TextDecoration.none)),

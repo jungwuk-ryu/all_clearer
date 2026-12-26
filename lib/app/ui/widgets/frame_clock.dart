@@ -23,11 +23,20 @@ class FrameClock extends ChangeNotifier {
   /// 이 프레임이 화면에 켜지는 단조 시각.
   int get nowUs => _nowUs;
 
-  void start() {
-    if (!_ticker.isActive) _ticker.start();
+  // 듣는 쪽이 있을 때만 화면을 돌립니다.
+  @override
+  void addListener(VoidCallback listener) {
+    super.addListener(listener);
+    if (_ticker.isActive) return;
+    _nowUs = _clock.nowUs() + _leadUs;
+    _ticker.start();
   }
 
-  void stop() => _ticker.stop();
+  @override
+  void removeListener(VoidCallback listener) {
+    super.removeListener(listener);
+    if (!hasListeners) _ticker.stop();
+  }
 
   /// 화면 주사율이 다르면 앞서 그릴 시간도 달라집니다.
   set refreshRate(double hz) =>
@@ -51,7 +60,7 @@ mixin FrameClockMixin<T extends StatefulWidget>
     on State<T>, TickerProviderStateMixin<T> {
   MonotonicClock get frameSource;
 
-  late final FrameClock frame = FrameClock(this, frameSource)..start();
+  late final FrameClock frame = FrameClock(this, frameSource);
 
   @override
   void didChangeDependencies() {

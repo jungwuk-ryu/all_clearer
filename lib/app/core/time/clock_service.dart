@@ -44,8 +44,9 @@ class ClockState extends ChangeNotifier {
   /// [basis]를 반영한 결과.
   SyncResult? get effective => _result?.pinnedTo(_basis);
 
-  /// 지금 쓸 수 있는 가장 좋은 시계. 아직 재지 못했으면 기기 시계입니다.
-  ClockFix get clock => effective?.clock ?? _service.deviceClock();
+  /// 지금 쓸 수 있는 가장 좋은 시계. 아직 재지 못했으면 표준시, 그것도 없으면 기기
+  /// 시계입니다.
+  ClockFix get clock => effective?.clock ?? _service.bestGuess();
 
   /// 지금 이 시계가 가리키는 시각(epoch µs).
   int nowUs() => clock.timeAt(_service.clock.nowUs());
@@ -102,13 +103,11 @@ class ClockService {
     );
   }
 
+  /// 재 둔 표준시, 없으면 기기 시계.
+  ClockFix bestGuess() => _standard?.clock ?? deviceClock();
+
   /// 표준시로 본 지금(epoch µs). 아직 구하지 못했으면 기기 시계를 씁니다.
-  int standardNowUs() {
-    final fix = _standard?.clock;
-    return fix == null
-        ? DateTime.now().microsecondsSinceEpoch
-        : fix.timeAt(clock.nowUs());
-  }
+  int standardNowUs() => bestGuess().timeAt(clock.nowUs());
 
   Future<StandardMeasurement?> standard({bool force = false}) {
     final cached = _standard;

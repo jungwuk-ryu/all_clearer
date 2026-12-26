@@ -21,6 +21,7 @@ import 'live_horizon.dart';
 import 'live_panel.dart';
 import 'options_sheet.dart';
 import 'result_panel.dart';
+import '../widgets/prose.dart';
 
 /// 카운트다운 화면의 본체. 전체 화면으로도, 넓은 화면의 오른쪽 칸으로도 씁니다.
 class LiveView extends StatefulWidget {
@@ -73,6 +74,11 @@ class _LiveViewState extends State<LiveView>
   Future<void> _pip() async {
     final pip = session.services.pip;
     if (pip.active.value) return pip.exit();
+    if (pip.showsApp && widget.onExpand != null) {
+      // 앱 화면이 그대로 작은 창이 되므로 카운트다운만 남긴 다음 띄웁니다.
+      widget.onExpand!();
+      await Future<void>.delayed(const Duration(milliseconds: 420));
+    }
     final ok = await pip.enter(session.scene);
     if (!ok && mounted) {
       showToast(context, '작은 창을 띄우지 못했어요. 기기 설정에서 PIP 모드를 허용해 주세요.',
@@ -188,9 +194,12 @@ class _LiveViewState extends State<LiveView>
           rect: g.hint,
           child: IgnorePointer(
             child: AnimatedOpacity(
-              duration: Motion.slow,
+              // 빛이 차오르는 순간에는 바로 비켜 줍니다.
+              duration: phase == LivePhase.open
+                  ? const Duration(milliseconds: 80)
+                  : Motion.slow,
               opacity: phase == LivePhase.count ? 1 : 0,
-              child: Text(
+              child: Prose(
                 '해가 선에 닿는 박자를 타다가\n빛이 켜지는 순간 누르세요',
                 textAlign: TextAlign.center,
                 style: AppText.body.copyWith(color: colors.textDim),
@@ -218,9 +227,10 @@ class _LiveViewState extends State<LiveView>
         TickingText(
           () {
             final now = clock.nowUs() + 33000;
-            return remaining
-                ? serverClockText(session.clockUs(now))
-                : countdownText(session.leftUs(now), session.leftUs(now)).text;
+            final server = session.clockUs(now);
+            if (remaining) return serverClockText(server);
+            final left = session.leftUs(now);
+            return countdownText(left, left, nowUs: server).text;
           },
           style: AppText.digits(17,
               weight: 560, width: 92, color: colors.textDim),

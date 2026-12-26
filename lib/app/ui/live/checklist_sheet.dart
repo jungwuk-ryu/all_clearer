@@ -7,6 +7,7 @@ import '../design/tokens.dart';
 import '../widgets/pressable.dart';
 import '../widgets/sheet.dart';
 import '../widgets/surfaces.dart';
+import '../widgets/prose.dart';
 
 /// 오픈 전에 끝내 둘 일.
 class ChecklistSheet extends StatelessWidget {
@@ -23,7 +24,7 @@ class ChecklistSheet extends StatelessWidget {
           return SheetScaffold(
             title: '오픈 준비',
             children: [
-              Text(
+              Prose(
                 all
                     ? '준비가 끝났어요. 이제 박자만 타면 돼요.'
                     : '승부는 보통 여기서 갈려요. 오픈 전에 하나씩 확인해 두세요.',
@@ -76,7 +77,7 @@ class ChecklistRows extends StatelessWidget {
                   ),
                   const SizedBox(width: 13),
                   Expanded(
-                    child: Text(
+                    child: Prose(
                       item,
                       style: AppText.bodyStrong.copyWith(
                         color: ticket.done.contains(item)

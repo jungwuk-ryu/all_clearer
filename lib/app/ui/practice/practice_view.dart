@@ -15,6 +15,7 @@ import 'captcha.dart';
 import 'quick_drills.dart';
 import 'rehearsal_screen.dart';
 import 'timing_screen.dart';
+import '../widgets/prose.dart';
 
 /// 연습 탭.
 class PracticeView extends StatelessWidget {
@@ -114,7 +115,7 @@ class _HandCard extends StatelessWidget {
                       Text('손끝 맞추기',
                           style: AppText.title.copyWith(color: colors.text)),
                       const SizedBox(height: 3),
-                      Text(
+                      Prose(
                         profile == null
                             ? '여덟 번만 누르면 내 버릇에 맞춰 신호를 옮겨 드려요.'
                             : '신호보다 평균 ${durationText(profile.upBiasUs)} '

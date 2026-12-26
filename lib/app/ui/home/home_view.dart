@@ -27,6 +27,7 @@ import '../widgets/sheet.dart';
 import '../widgets/surfaces.dart';
 import 'hero_ticket.dart';
 import 'ticket_row.dart';
+import '../widgets/prose.dart';
 
 /// 예매처 시계만 볼 때 쓰는, 저장하지 않는 티켓.
 Ticket quickTicket(TimeSource source) => Ticket(
@@ -351,7 +352,7 @@ class LivePane extends StatefulWidget {
 
 class _LivePaneState extends State<LivePane> {
   late final LiveSession _session =
-      LiveSession(AppScope.of(context), widget.ticket);
+      LiveSession(AppScope.of(context), widget.ticket, embedded: true);
 
   @override
   void didChangeDependencies() {
@@ -368,7 +369,7 @@ class _LivePaneState extends State<LivePane> {
   @override
   Widget build(BuildContext context) => LiveView(
         session: _session,
-        onExpand: () => LiveScreen.open(context, _session.ticket),
+        onExpand: () => LiveScreen.expand(context, _session),
       );
 }
 
@@ -383,7 +384,7 @@ Future<void> showTicketMenu(BuildContext context, Ticket ticket) {
       return SheetScaffold(
         title: ticket.displayTitle,
         children: [
-          Text(
+          Prose(
             '${ticket.placeName} · '
             '${openingText(ticket.opening, nowUs: services.nowUs())}',
             style: AppText.body.copyWith(color: colors.textDim),
@@ -444,7 +445,7 @@ class _AppBanner extends StatelessWidget {
           Text('앱에서는 더 정확해요',
               style: AppText.heading.copyWith(color: colors.text)),
           const SizedBox(height: 2),
-          Text('예매처 서버에 직접 물어보고, 진동과 알림까지 쓸 수 있어요.',
+          Prose('예매처 서버에 직접 물어보고, 진동과 알림까지 쓸 수 있어요.',
               style: AppText.body.copyWith(color: colors.textDim)),
           const SizedBox(height: 14),
           Row(

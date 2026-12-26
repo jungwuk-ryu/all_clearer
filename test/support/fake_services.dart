@@ -1,0 +1,234 @@
+import 'package:allclearer/app/core/cue/cue_engine.dart';
+import 'package:allclearer/app/core/cue/cue_plan.dart';
+import 'package:allclearer/app/core/cue/outputs.dart';
+import 'package:allclearer/app/core/time/boundary_sampler.dart';
+import 'package:allclearer/app/core/time/clock_fix.dart';
+import 'package:allclearer/app/core/time/clock_service.dart';
+import 'package:allclearer/app/core/time/monotonic_clock.dart';
+import 'package:allclearer/app/core/time/sync_backend.dart';
+import 'package:allclearer/app/core/time/sync_types.dart';
+import 'package:allclearer/app/core/time/time_source.dart';
+import 'package:allclearer/app/core/timing/kst.dart';
+import 'package:allclearer/app/data/settings.dart';
+import 'package:allclearer/app/data/store.dart';
+import 'package:allclearer/app/platform/pip_output.dart';
+import 'package:allclearer/app/services/ad_service.dart';
+import 'package:allclearer/app/services/reminders.dart';
+import 'package:allclearer/app/services/services.dart';
+import 'package:allclearer/app/services/telemetry.dart';
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+
+class FakeSound implements SoundOutput {
+  List<TimedCue> cues = const [];
+  int prepared = 0;
+  int refreshed = 0;
+  int cancelled = 0;
+
+  @override
+  Future<bool> prepare(SoundTheme theme) async {
+    prepared++;
+    return true;
+  }
+
+  @override
+  void schedule(List<TimedCue> cues) => this.cues = cues;
+  @override
+  void refresh() => refreshed++;
+  @override
+  void cancel() {
+    cancelled++;
+    cues = const [];
+  }
+
+  @override
+  void play(CueKind kind) {}
+  @override
+  int? get outputLatencyUs => 21000;
+  @override
+  Future<void> release() async {}
+}
+
+class FakeHaptics implements HapticOutput {
+  List<TimedCue> cues = const [];
+  @override
+  bool get isAvailable => true;
+  @override
+  void schedule(List<TimedCue> cues) => this.cues = cues;
+  @override
+  void cancel() => cues = const [];
+  @override
+  void play(CueKind kind) {}
+}
+
+class FakeVoice implements VoiceOutput {
+  final spoken = <String>[];
+  @override
+  void prepare() {}
+  @override
+  void speak(String text) => spoken.add(text);
+  @override
+  void stop() {}
+}
+
+class FakePip implements PipOutput {
+  FakePip({this.isSupported = true, this.showsApp = false});
+
+  @override
+  final bool isSupported;
+  @override
+  final bool showsApp;
+  @override
+  final ValueNotifier<bool> active = ValueNotifier(false);
+
+  PipScene? scene;
+  bool auto = false;
+
+  @override
+  Future<void> prepare() async {}
+  @override
+  Future<bool> enter(PipScene scene) async {
+    this.scene = scene;
+    return active.value = true;
+  }
+
+  @override
+  void update(PipScene scene) => this.scene = scene;
+  @override
+  void setAutoEnter(bool enabled, PipScene? scene) => auto = enabled;
+  @override
+  Future<void> exit() async => active.value = false;
+}
+
+class FakeTelemetry extends Telemetry {
+  final events = <String>[];
+  @override
+  Future<void> start() async {}
+  @override
+  void log(String name, [Map<String, Object>? parameters]) => events.add(name);
+}
+
+class FakeAds implements AdService {
+  int shown = 0;
+  @override
+  Future<void> showAppOpen({required bool Function() stillOk}) async {
+    if (stillOk()) shown++;
+  }
+}
+
+class FakeReminders extends Reminders {
+  @override
+  Future<void> start() async {}
+}
+
+/// 서버도 표준시도 [epochUs]만큼 앞서 있는 가짜 세상.
+class FakeBackend implements SyncBackend {
+  FakeBackend(this.clock, this.offsetUs);
+
+  final MonotonicClock clock;
+  final int offsetUs;
+
+  /// 서버 시계가 표준시와 어긋난 정도.
+  int serverAheadUs = 1800;
+  int rttUs = 24000;
+  int jitterUs = 3200;
+  int siteCalls = 0;
+  SyncFailure? failure;
+
+  @override
+  Future<StandardMeasurement?> measureStandard() async => StandardMeasurement(
+        clock: ClockFix(
+            offsetUs: offsetUs, errorUs: 2600, measuredAtUs: clock.nowUs()),
+        via: StandardVia.ntp,
+        servers: 5,
+        agreed: 5,
+      );
+
+  @override
+  Future<SiteMeasurement> measureSite(
+    SiteSource site, {
+    SamplingPlan plan = const SamplingPlan(),
+    void Function(SyncProgress progress)? onProgress,
+  }) async {
+    siteCalls++;
+    if (failure case final reason?) throw SyncException(reason);
+    onProgress?.call(
+        SyncProgress(requests: 3, errorUs: 61000, rttUs: rttUs));
+    return SiteMeasurement(
+      readings: [
+        ServerReading(
+            offsetUs: offsetUs + serverAheadUs,
+            errorUs: 3400,
+            maxErrorUs: 9800,
+            requests: 9),
+        ServerReading(
+            offsetUs: offsetUs + serverAheadUs - 900,
+            errorUs: 4100,
+            maxErrorUs: 11200,
+            requests: 5),
+      ],
+      measuredAtUs: clock.nowUs(),
+      networkRttUs: rttUs,
+      httpRttUs: rttUs + 18000,
+      jitterUs: jitterUs,
+      agreement: 1,
+      steps: const [
+        500000, 250000, 130000, 66000, 34000, 18000, 9800, 6100, 4200, 3400,
+      ],
+    );
+  }
+}
+
+/// 화면을 띄우는 데 필요한 모든 것을 갖춘 가짜 앱.
+class FakeWorld {
+  FakeWorld._(this.clock, this.backend, this.services);
+
+  final ManualClock clock;
+  final FakeBackend backend;
+  final AppServices services;
+
+  FakePip get pip => services.pip as FakePip;
+  FakeSound get sound => services.cues.sound as FakeSound;
+  AppStore get store => services.store;
+
+  /// 가짜 세상의 지금(epoch µs).
+  int get nowUs => clock.us + backend.offsetUs;
+
+  static Future<FakeWorld> create({
+    DateTime? now,
+    PipOutput? pip,
+    Settings settings = const Settings(onboarded: true),
+  }) async {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    SharedPreferences.setMockInitialValues({});
+    final clock = ManualClock(5000000000);
+    final at = (now ?? kst(2027, 1, 5, 19, 42)).microsecondsSinceEpoch;
+    final backend = FakeBackend(clock, at - clock.us);
+    final store = await AppStore.open();
+    store.settings = settings;
+    final clocks = ClockService(backend: backend, clock: clock);
+    await clocks.standard();
+    return FakeWorld._(
+      clock,
+      backend,
+      AppServices(
+        store: store,
+        clocks: clocks,
+        cues: CueEngine(
+          sound: FakeSound(),
+          haptics: FakeHaptics(),
+          voice: FakeVoice(),
+          clock: clock,
+        ),
+        pip: pip ?? FakePip(),
+        reminders: FakeReminders(),
+        telemetry: FakeTelemetry(),
+        ads: FakeAds(),
+        keepAwake: (_) {},
+      ),
+    );
+  }
+}

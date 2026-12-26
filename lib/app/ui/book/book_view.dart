@@ -8,6 +8,7 @@ import '../widgets/pressable.dart';
 import '../widgets/sheet.dart';
 import '../widgets/stub_card.dart';
 import 'stub_sheet.dart';
+import '../widgets/prose.dart';
 
 /// 티켓북 탭. 잡은 표와 놓친 표가 함께 쌓입니다.
 class BookView extends StatelessWidget {
@@ -155,7 +156,7 @@ class _Empty extends StatelessWidget {
         Text('첫 표를 기다리고 있어요',
             style: AppText.title.copyWith(color: colors.text)),
         const SizedBox(height: 4),
-        Text(
+        Prose(
           '오픈이 끝나면 티켓을 뜯어 여기에 모아요.\n잡은 표에는 해가 뜨고, 놓친 표에는 별이 떠요.',
           textAlign: TextAlign.center,
           style: AppText.body.copyWith(color: colors.textDim),

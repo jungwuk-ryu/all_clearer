@@ -16,11 +16,11 @@ import '../live/live_horizon.dart';
 import '../routes.dart';
 import '../widgets/digits.dart';
 import '../widgets/frame_clock.dart';
-import '../widgets/horizon.dart';
 import '../widgets/stage.dart';
 import 'captcha.dart';
 import 'drill_scaffold.dart';
 import 'seat_map.dart';
+import '../widgets/prose.dart';
 
 /// 카운트다운부터 좌석까지 한 번에 겪어 보는 연습.
 class RehearsalScreen extends StatefulWidget {
@@ -36,10 +36,12 @@ class RehearsalScreen extends StatefulWidget {
 
 enum _Part { intro, count, queue, captcha, seat, done }
 
-class _RehearsalScreenState extends State<RehearsalScreen> {
+class _RehearsalScreenState extends State<RehearsalScreen>
+    with TickerProviderStateMixin, FrameClockMixin {
   late final AppServices _services = AppScope.of(context);
   _Part _part = _Part.intro;
   LiveSession? _session;
+  LiveHorizon? _horizon;
   late QueueSimulation _queue;
   Timer? _timer;
 
@@ -55,14 +57,17 @@ class _RehearsalScreenState extends State<RehearsalScreen> {
   int get _total => _times.values.fold(0, (a, b) => a + b);
 
   @override
+  get frameSource => _services.clock;
+
+  @override
   void dispose() {
     _timer?.cancel();
+    _horizon?.dispose();
     _session?.dispose();
     super.dispose();
   }
 
   void _start() {
-    _session?.dispose();
     _times.clear();
     _early = 0;
     final session = LiveSession(
@@ -78,6 +83,7 @@ class _RehearsalScreenState extends State<RehearsalScreen> {
     )..start();
     setState(() {
       _session = session;
+      _horizon = LiveHorizon(session, frame);
       _part = _Part.count;
     });
   }
@@ -96,10 +102,15 @@ class _RehearsalScreenState extends State<RehearsalScreen> {
     _times[_Part.count] = delay;
     _queue = QueueSimulation(delayUs: delay, random: math.Random());
     _partAt = _openAt + delay;
+    final horizon = _horizon;
     _session = null;
+    _horizon = null;
     setState(() => _part = _Part.queue);
-    // 화면 전환이 끝난 뒤 정리합니다.
-    WidgetsBinding.instance.addPostFrameCallback((_) => session.dispose());
+    // 사라지는 화면이 마지막까지 쓰므로 전환이 끝난 뒤 정리합니다.
+    Timer(Motion.slow, () {
+      horizon?.dispose();
+      session.dispose();
+    });
     _timer = Timer(Duration(microseconds: _queue.waitUs), () {
       if (mounted) _next(_Part.queue, _Part.captcha);
     });
@@ -119,10 +130,23 @@ class _RehearsalScreenState extends State<RehearsalScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => switch (_part) {
-        _Part.intro => DrillScaffold(
-            title: '실전 리허설',
-            child: DrillIntro(
+  Widget build(BuildContext context) => DrillScaffold(
+        title: switch (_part) {
+          _Part.queue => '대기열',
+          _Part.captcha => '보안문자',
+          _Part.seat => '좌석 선택',
+          _ => '실전 리허설',
+        },
+        horizon: _horizon,
+        line: switch (_part) {
+          _Part.intro => DrillIntro.geometryOf(context).line,
+          _Part.count => _CountPage.geometryOf(context).line,
+          _Part.done => DrillResult.geometryOf(context).line,
+          _ => null,
+        },
+        page: switch (_part) {
+          _Part.intro => DrillIntro(
+              lift: 40,
               art: const _PathArt(),
               headline: '처음부터 끝까지\n한 번에',
               detail: '카운트다운, 대기열, 보안문자, 좌석까지. 오픈한 순간부터 '
@@ -130,35 +154,31 @@ class _RehearsalScreenState extends State<RehearsalScreen> {
               startLabel: '13초 뒤 오픈',
               onStart: _start,
             ),
-          ),
-        _Part.count => _CountStep(
-            session: _session!,
-            early: _early,
-            onPress: _press,
-          ),
-        _Part.queue => DrillScaffold(
-            title: '대기열',
-            child: _QueueView(queue: _queue),
-          ),
-        _Part.captcha => DrillScaffold(
-            title: '보안문자',
-            child: SingleChildScrollView(
+          _Part.count => _CountPage(
+              session: _session!,
+              frame: frame,
+              early: _early,
+              onPress: _press,
+            ),
+          _Part.done => _result(),
+          _ => null,
+        },
+        child: switch (_part) {
+          _Part.queue => _QueueView(queue: _queue),
+          _Part.captcha => SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(20, 32, 20, 24),
               child: Center(
                 child: CaptchaPad(
                     onSolved: (_) => _next(_Part.captcha, _Part.seat)),
               ),
             ),
-          ),
-        _Part.seat => DrillScaffold(
-            title: '좌석 선택',
-            child: SeatPad(onSecured: (_, seat) {
+          _Part.seat => SeatPad(onSecured: (_, seat) {
               _seat = seat;
               _next(_Part.seat, _Part.done);
             }),
-          ),
-        _Part.done => DrillScaffold(title: '실전 리허설', child: _result()),
-      };
+          _ => null,
+        },
+      );
 
   Widget _result() {
     final slowest = [_Part.queue, _Part.captcha, _Part.seat]
@@ -210,35 +230,36 @@ class QueueSimulation {
 String thousands(int n) => '$n'.replaceAllMapped(
     RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]},');
 
-class _CountStep extends StatefulWidget {
-  const _CountStep({
+/// 카운트다운과 예매하기 버튼.
+class _CountPage extends StatefulWidget {
+  const _CountPage({
     required this.session,
+    required this.frame,
     required this.early,
     required this.onPress,
   });
 
   final LiveSession session;
+  final FrameClock frame;
 
   /// 너무 일찍 누른 횟수.
   final int early;
   final ValueChanged<int> onPress;
 
+  static DrillGeometry geometryOf(BuildContext context) =>
+      DrillGeometry.of(context, .60);
+
   @override
-  State<_CountStep> createState() => _CountStepState();
+  State<_CountPage> createState() => _CountPageState();
 }
 
-class _CountStepState extends State<_CountStep>
-    with TickerProviderStateMixin, FrameClockMixin {
+class _CountPageState extends State<_CountPage> {
   final _digits = DigitCanvas();
-  late final LiveHorizon _horizon = LiveHorizon(widget.session, frame);
   Timer? _blocked;
   bool _down = false;
 
   @override
-  get frameSource => widget.session.services.clock;
-
-  @override
-  void didUpdateWidget(_CountStep oldWidget) {
+  void didUpdateWidget(_CountPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.early > oldWidget.early) {
       _blocked?.cancel();
@@ -251,102 +272,97 @@ class _CountStepState extends State<_CountStep>
   @override
   void dispose() {
     _blocked?.cancel();
-    _horizon.dispose();
     _digits.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final colors = AppColors.dark;
-    final blocked = _blocked != null;
-    return DrillScaffold(
-      title: '실전 리허설',
-      background: Horizon(
-        state: _horizon,
-        line: .60,
-        child: LayoutBuilder(builder: (context, box) {
-          final size = box.biggest;
-          final lineY = size.height * .60;
-          final bounce = math.min(110.0, size.height * .13);
-          return CustomPaint(
-            size: size,
+    final g = _CountPage.geometryOf(context);
+    final bounce = math.min(110.0, g.size.height * .13);
+    return Stack(
+      children: [
+        if (g.beside) DrillShade(geometry: g),
+        Positioned.fill(
+          child: CustomPaint(
             painter: StagePainter(
-              frame: frame,
+              frame: widget.frame,
               countdown: widget.session,
               canvasDigits: _digits,
               flash: widget.session.services.store.settings.flash,
-              maxDigits: math.min(size.width * .6, 360),
+              maxDigits: math.min(g.scene.width * .62, 360),
               geometry: StageGeometry(
-                digits: Rect.fromLTRB(24, size.height * .16, size.width - 24,
-                    lineY - bounce - 34),
-                lineY: lineY,
-                sunX: size.width / 2,
+                digits: Rect.fromLTRB(g.scene.left, g.scene.top,
+                    g.scene.right, g.lineY - bounce - 34),
+                lineY: g.lineY,
+                sunX: g.scene.center.dx,
                 sunRadius: 10,
                 bounce: bounce,
               ),
             ),
-          );
-        }),
-      ),
-      child: Align(
-        alignment: Alignment.bottomCenter,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                AnimatedSwitcher(
-                  duration: Motion.quick,
-                  child: Text(
-                    blocked ? '아직 오픈 전이에요!' : '일찍 누르면 1초 동안 막혀요',
-                    key: ValueKey(blocked),
-                    style: AppText.bodyStrong.copyWith(
-                        color: blocked ? colors.danger : colors.textDim),
-                  ),
+          ),
+        ),
+        Positioned.fromRect(
+          rect: g.words,
+          child: Align(
+            alignment: g.beside ? Alignment.center : Alignment.bottomCenter,
+            child: _controls(),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _controls() {
+    const colors = AppColors.dark;
+    final session = widget.session;
+    final blocked = _blocked != null;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AnimatedSwitcher(
+          duration: Motion.quick,
+          child: Text(
+            blocked ? '아직 오픈 전이에요!' : '일찍 누르면 1초 동안 막혀요',
+            key: ValueKey(blocked),
+            style: AppText.bodyStrong
+                .copyWith(color: blocked ? colors.danger : colors.textDim),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Semantics(
+          button: true,
+          label: '예매하기',
+          excludeSemantics: true,
+          onTap: () => widget.onPress(session.services.clock.nowUs()),
+          child: Listener(
+            onPointerDown: (_) => setState(() => _down = true),
+            onPointerCancel: (_) => setState(() => _down = false),
+            onPointerUp: (e) {
+              setState(() => _down = false);
+              if (blocked) return;
+              widget.onPress(session.services.pointers.read(e.timeStamp));
+            },
+            child: AnimatedScale(
+              duration: const Duration(milliseconds: 70),
+              scale: _down ? .97 : 1,
+              child: AnimatedContainer(
+                duration: Motion.quick,
+                height: 68,
+                alignment: Alignment.center,
+                decoration: ShapeDecoration(
+                  shape: const StadiumBorder(),
+                  color: blocked
+                      ? const Color(0x40FFFFFF)
+                      : const Color(0xFFFFFFFF),
                 ),
-                const SizedBox(height: 16),
-                Semantics(
-                  button: true,
-                  label: '예매하기',
-                  onTap: () => widget
-                      .onPress(widget.session.services.clock.nowUs()),
-                  child: Listener(
-                    onPointerDown: (_) => setState(() => _down = true),
-                    onPointerCancel: (_) => setState(() => _down = false),
-                    onPointerUp: (e) {
-                      setState(() => _down = false);
-                      if (blocked) return;
-                      widget.onPress(widget.session.services.pointers
-                          .read(e.timeStamp));
-                    },
-                    child: AnimatedScale(
-                      duration: const Duration(milliseconds: 70),
-                      scale: _down ? .97 : 1,
-                      child: AnimatedContainer(
-                        duration: Motion.quick,
-                        height: 68,
-                        alignment: Alignment.center,
-                        decoration: ShapeDecoration(
-                          shape: const StadiumBorder(),
-                          color: blocked
-                              ? const Color(0x40FFFFFF)
-                              : const Color(0xFFFFFFFF),
-                        ),
-                        child: Text('예매하기',
-                            style:
-                                AppText.title.copyWith(color: Beam.ink)),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+                child: Text('예매하기',
+                    style: AppText.title.copyWith(color: Beam.ink)),
+              ),
             ),
           ),
         ),
-      ),
+      ],
     );
   }
 }
@@ -413,7 +429,7 @@ class _QueueViewState extends State<_QueueView>
                   ),
                 ),
                 const SizedBox(height: 20),
-                Text('새로고침하면 맨 뒤로 가요. 그대로 기다리세요.',
+                Prose('새로고침하면 맨 뒤로 가요. 그대로 기다리세요.',
                     style: AppText.caption.copyWith(color: colors.textDim)),
               ],
             ),

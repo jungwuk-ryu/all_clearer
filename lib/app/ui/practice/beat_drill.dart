@@ -8,12 +8,13 @@ import '../../core/cue/outputs.dart';
 import '../../core/timing/countdown.dart';
 import '../../core/timing/tap_profile.dart';
 import '../../services/services.dart';
+import '../../services/spotlight.dart';
 
 /// "둘, 하나, 지금!"을 여러 번 되풀이하며 손끝의 버릇을 잽니다.
 ///
 /// 실전에서 누르는 상황과 똑같이 마지막 두 박을 듣고 한 번만 누르게 합니다. 계속
 /// 두드리게 하면 재기는 쉽지만, 실전과 버릇이 달라집니다.
-class BeatDrill extends ChangeNotifier implements Countdown {
+class BeatDrill extends ChangeNotifier implements Countdown, Performer {
   BeatDrill(this.services, {this.rounds = 8});
 
   final AppServices services;
@@ -64,7 +65,10 @@ class BeatDrill extends ChangeNotifier implements Countdown {
     if (settings.sound) {
       await services.cues.sound.prepare(settings.soundTheme);
     }
+    if (_disposed) return;
     _running = true;
+    services.cues.disarm();
+    services.spotlight.take(this);
     _beatAtUs = services.clock.nowUs() + 3400000;
     _book(_beatAtUs);
     services.keepAwake(true);
@@ -125,16 +129,25 @@ class BeatDrill extends ChangeNotifier implements Countdown {
   }
 
   void _stop() {
+    if (!_running) return;
     _running = false;
     _timer?.cancel();
     _timer = null;
     services.cues.sound.cancel();
     services.cues.haptics.cancel();
     services.keepAwake(false);
+    services.spotlight.leave(this);
   }
+
+  /// 연습은 이어서 하지 않습니다.
+  @override
+  void onSpotlight() {}
+
+  bool _disposed = false;
 
   @override
   void dispose() {
+    _disposed = true;
     _stop();
     super.dispose();
   }

@@ -13,6 +13,7 @@ import '../widgets/controls.dart';
 import '../widgets/pressable.dart';
 import '../widgets/sheet.dart';
 import '../widgets/surfaces.dart';
+import '../widgets/prose.dart';
 
 /// 언제 누르는 것이 가장 유리한지, 왜 그런지.
 class GoldenSheet extends StatelessWidget {
@@ -42,10 +43,10 @@ class GoldenSheet extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 16),
-                Text(_headline(golden),
+                Prose(_headline(golden),
                     style: AppText.heading.copyWith(color: colors.text)),
                 const SizedBox(height: 4),
-                Text(
+                Prose(
                   '박자에 맞춰 누르면 요청이 오픈 '
                   '${durationText(golden.expectedDelayUs)} 뒤쯤 서버에 닿아요. '
                   '먼저 닿아서 헛수고할 확률은 '
@@ -194,7 +195,7 @@ class StyleOption extends StatelessWidget {
                 children: [
                   Text(style.label,
                       style: AppText.bodyStrong.copyWith(color: colors.text)),
-                  Text(style.hint,
+                  Prose(style.hint,
                       style: AppText.caption.copyWith(color: colors.textDim)),
                 ],
               ),

@@ -17,6 +17,7 @@ import '../widgets/buttons.dart';
 import '../widgets/controls.dart';
 import '../widgets/sheet.dart';
 import '../widgets/surfaces.dart';
+import '../widgets/prose.dart';
 
 /// 이 시계를 믿어도 되는 이유.
 class SyncSheet extends StatefulWidget {
@@ -125,14 +126,14 @@ class _SyncSheetState extends State<SyncSheet> {
                 ],
               ),
               const SizedBox(height: 8),
-              Text(
+              Prose(
                 state.isMeasuring
                     ? '서버 시계의 초가 바뀌는 순간을 찾고 있어요.'
                     : verdictHeadline(result, widget.source),
                 style: AppText.heading.copyWith(color: colors.text),
               ),
               const SizedBox(height: 4),
-              Text(
+              Prose(
                 state.isMeasuring
                     ? '요청을 보낼 때마다 오차가 줄어들어요. 몇 초면 끝나요.'
                     : verdictDetail(result),

@@ -42,9 +42,12 @@ class LivePanel extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Gauge(
-                  value: settings.golden
-                      ? signedText(session.golden.beatUs)
-                      : '꺼짐',
+                  value: !settings.golden
+                      ? '꺼짐'
+                      : services.store.tapProfile == null &&
+                              ticket.nudgeUs == 0
+                          ? '기본'
+                          : signedText(session.golden.beatUs),
                   label: '골든 타이밍',
                   color: Beam.colors[2],
                   onTap: () => showAppSheet<void>(context,

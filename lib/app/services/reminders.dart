@@ -18,6 +18,9 @@ class Reminders {
 
   bool _ready = false;
 
+  /// 알림을 눌러서 앱을 켰는지.
+  bool launchedFromReminder = false;
+
   /// 웹과 데스크톱에서는 예약 알림을 쓰지 않습니다.
   static bool get isSupported =>
       !kIsWeb &&
@@ -47,6 +50,7 @@ class Reminders {
       _ready = true;
       final launch = await _plugin.getNotificationAppLaunchDetails();
       if (launch?.didNotificationLaunchApp ?? false) {
+        launchedFromReminder = true;
         opened.value = launch!.notificationResponse?.payload;
       }
     } catch (error) {

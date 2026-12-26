@@ -87,8 +87,12 @@ class StubCard extends StatelessWidget {
                 height: cut - 1,
                 child: CustomPaint(
                   painter: StubArt(stub),
+                  // 해가 하얘서 겹치면 읽히지 않으므로 하늘에 찍습니다.
                   child: stub.success && stamp > 0
-                      ? Center(child: _Stamp(progress: stamp, unit: unit))
+                      ? Align(
+                          alignment: const Alignment(0, -.62),
+                          child: _Stamp(progress: stamp, unit: unit),
+                        )
                       : null,
                 ),
               ),
@@ -158,7 +162,7 @@ class _Stamp extends StatelessWidget {
   Widget build(BuildContext context) => Opacity(
         opacity: (progress * 2.4).clamp(0.0, 1.0),
         child: Transform.rotate(
-          angle: -.16,
+          angle: -.13,
           child: Transform.scale(
             scale: 1 + 1.3 * math.pow(1 - progress, 2),
             child: Container(
@@ -172,7 +176,7 @@ class _Stamp extends StatelessWidget {
               child: Text(
                 'ALL CLEAR',
                 textScaler: TextScaler.noScaling,
-                style: AppText.digits(unit * 8.6,
+                style: AppText.digits(unit * 8.2,
                         weight: 900, width: 130, color: const Color(0xF2FFFFFF))
                     .copyWith(letterSpacing: unit * .5, height: 1),
               ),
@@ -251,8 +255,8 @@ class StubArt extends CustomPainter {
             const [0, .52, .86, 1],
           ),
       );
-      final r = size.width * (.20 + .05 * turn);
-      final center = Offset(x, line - r * .42);
+      final r = size.width * (.18 + .05 * turn);
+      final center = Offset(x, line - r * .26);
       canvas
         ..drawCircle(
           center,

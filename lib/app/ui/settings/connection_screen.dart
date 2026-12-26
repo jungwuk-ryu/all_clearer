@@ -15,6 +15,7 @@ import '../routes.dart';
 import '../widgets/buttons.dart';
 import '../widgets/site_mark.dart';
 import '../widgets/surfaces.dart';
+import '../widgets/prose.dart';
 
 /// 한 번 잰 연결 상태.
 class LinkReading {
@@ -153,7 +154,7 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
             ],
             if (readings.length > 1) ...[
               const SizedBox(height: 4),
-              Text(
+              Prose(
                 '${_withTopic(readings.first.typeLabel)} '
                 '${durationText(readings.last.reachUs - readings.first.reachUs)} '
                 '더 빨리 닿아요.',
@@ -169,7 +170,7 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Text(_error!,
+                child: Prose(_error!,
                     textAlign: TextAlign.center,
                     style: AppText.body.copyWith(color: colors.warn)),
               ),
@@ -206,7 +207,7 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
                         ),
                         const SizedBox(width: 10),
                         Expanded(
-                          child: Text(tip,
+                          child: Prose(tip,
                               style:
                                   AppText.body.copyWith(color: colors.text)),
                         ),

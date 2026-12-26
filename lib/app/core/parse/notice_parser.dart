@@ -452,23 +452,24 @@ final _tag = RegExp(r'^\s*[\[【(]([^\]】)]*)[\]】)]\s*');
 final _noise = RegExp(
     r'(티켓|예매|판매|선예매|일반예매)?\s*(오픈|예매)?\s*(일정)?\s*(안내|공지|알림|사전\s*안내)\s*(드립니다)?\.?\s*$');
 
+/// 티켓에 적기 좋은 길이. 이보다 길면 〈〉로 묶인 이름만 씁니다.
+const _shortTitle = 32;
+
 String? _findTitle(List<String> lines, Site? site) {
   final head = lines.where((l) => l.isNotEmpty).take(8).toList();
+  // 공연 이름은 대개 〈〉로 묶여 있습니다. 누구의 공연인지까지 적혀 있으면 함께 씁니다.
   for (final line in head) {
     final m = _quoted.firstMatch(line);
-    if (m != null) return m.group(1)!.trim();
+    if (m == null) continue;
+    final whole = _cleanTitle(line);
+    if (whole.contains(m.group(0)!) && whole.length <= _shortTitle) {
+      return whole;
+    }
+    return m.group(1)!.trim();
   }
   for (final line in head) {
     if (_urlPattern.hasMatch(line) && line.length < 80) continue;
-    var title = line;
-    while (_tag.hasMatch(title) && _tag.firstMatch(title)!.end < title.length) {
-      title = title.substring(_tag.firstMatch(title)!.end);
-    }
-    title = title
-        .replaceFirst(_noise, '')
-        .replaceFirst(RegExp(r'\s*(티켓\s*오픈|선예매|일반예매)\s*$'), '')
-        .replaceAll(RegExp(r'^[\s\-–—·•■□▶▷★☆♥♡✔✅🎫📢🎟️:|]+|[\s\-–—·:|]+$', unicode: true), '')
-        .trim();
+    final title = _cleanTitle(line);
     if (title.length < 2 || title.length > 70) continue;
     if (_findTimes(title).isNotEmpty) continue;
     if (_monthDay.hasMatch(title) || _fullDate.hasMatch(title)) continue;
@@ -484,6 +485,23 @@ String? _findTitle(List<String> lines, Site? site) {
     if (title != null) return title;
   }
   return null;
+}
+
+/// 말머리와 "티켓 오픈 안내" 같은 꼬리를 떼어 냅니다.
+String _cleanTitle(String line) {
+  var title = line;
+  while (_tag.hasMatch(title) && _tag.firstMatch(title)!.end < title.length) {
+    title = title.substring(_tag.firstMatch(title)!.end);
+  }
+  return title
+      .replaceFirst(_noise, '')
+      .replaceFirst(RegExp(r'\s*(티켓\s*오픈|선예매|일반예매)\s*$'), '')
+      .replaceAll(
+          RegExp(r'^[\s\-–—·•■□▶▷★☆♥♡✔✅🎫📢🎟️:|]+|[\s\-–—·:|]+$',
+              unicode: true),
+          '')
+      .replaceFirst(RegExp(r'^20\d{2}(년|학년도)?\s+(?=\S{2})'), '')
+      .trim();
 }
 
 String? _leftover(String line, Site? site) {

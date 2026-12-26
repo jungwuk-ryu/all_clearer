@@ -66,14 +66,21 @@ class DigitCanvas {
     return _cache[key] = painter;
   }
 
-  static const _tracking = -.018;
+  /// 글자 사이. 굵을수록 벌려야 서로 붙지 않습니다.
+  static double _tracking(String text, DigitStyle style) {
+    if (_letters.hasMatch(text)) return .02;
+    return -.018 + .020 * ((style.weight - 600) / 300).clamp(0.0, 1.0);
+  }
+
+  static final _letters = RegExp('[A-Za-z]');
 
   double measure(String text, double size, DigitStyle style) {
-    var width = 0.0;
+    final gap = size * _tracking(text, style);
+    var width = -gap;
     for (final char in text.split('')) {
-      width += _glyph(char, size, style).width + size * _tracking;
+      width += _glyph(char, size, style).width + gap;
     }
-    return width - size * _tracking;
+    return width;
   }
 
   /// [box]에 가득 차는 글자 크기.
@@ -90,14 +97,17 @@ class DigitCanvas {
     double size,
     DigitStyle style,
   ) {
+    final gap = size * _tracking(text, style);
     var x = center.dx - measure(text, size, style) / 2;
+    // 1은 왼쪽으로 삐친 획 때문에 혼자 있으면 왼쪽으로 쏠려 보입니다.
+    if (text == '1') x += size * .05;
     for (final char in text.split('')) {
       final glyph = _glyph(char, size, style);
       final top = center.dy - glyph.height / 2 - size * .008;
       // 쌍점은 숫자 높이의 한가운데로 올립니다.
       final lift = char == ':' ? size * .085 : 0.0;
       glyph.paint(canvas, Offset(x, top - lift));
-      x += glyph.width + size * _tracking;
+      x += glyph.width + gap;
     }
   }
 

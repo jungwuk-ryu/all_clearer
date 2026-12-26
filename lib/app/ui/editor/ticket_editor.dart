@@ -26,6 +26,7 @@ import '../widgets/toast.dart';
 import 'date_strip.dart';
 import 'site_picker.dart';
 import 'time_wheel.dart';
+import '../widgets/prose.dart';
 
 /// 티켓을 만들거나 고칩니다.
 class TicketEditor extends StatefulWidget {
@@ -255,7 +256,7 @@ class _TicketEditorState extends State<TicketEditor> {
           if (_past)
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
-              child: Text('이미 지난 시각이에요. 날짜와 시각을 확인해 주세요.',
+              child: Prose('이미 지난 시각이에요. 날짜와 시각을 확인해 주세요.',
                   style: AppText.caption.copyWith(color: colors.warn)),
             ),
           AppButton(
@@ -343,7 +344,7 @@ class _TicketEditorState extends State<TicketEditor> {
         if (_guessed)
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: Text(
+            child: Prose(
               '공지에 오전·오후나 연도가 없어 짐작했어요. 맞는지 확인해 주세요.',
               textAlign: TextAlign.center,
               style: AppText.caption.copyWith(color: colors.warn),
@@ -381,7 +382,7 @@ class _TicketEditorState extends State<TicketEditor> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('오픈이 여러 번이에요. 어느 쪽을 노리나요?',
+            Prose('오픈이 여러 번이에요. 어느 쪽을 노리나요?',
                 style: AppText.label.copyWith(color: colors.textDim)),
             const SizedBox(height: 10),
             for (final opening in _found) _choice(colors, opening),
@@ -398,7 +399,7 @@ class _TicketEditorState extends State<TicketEditor> {
             Icon(AppIcons.checkCircleFill, size: 20, color: colors.ready),
             const SizedBox(width: 10),
             Expanded(
-              child: Text('공지에서 찾은 내용으로 채웠어요',
+              child: Prose('공지에서 찾은 내용으로 채웠어요',
                   style: AppText.label.copyWith(color: colors.text)),
             ),
           ],
@@ -414,7 +415,7 @@ class _TicketEditorState extends State<TicketEditor> {
           Text('예매 공지가 있나요?',
               style: AppText.bodyStrong.copyWith(color: colors.text)),
           const SizedBox(height: 2),
-          Text('글을 통째로 복사해 붙여넣으면 제목, 예매처, 시각을 알아서 채워요.',
+          Prose('글을 통째로 복사해 붙여넣으면 제목, 예매처, 시각을 알아서 채워요.',
               style: AppText.caption.copyWith(color: colors.textDim)),
           const SizedBox(height: 12),
           if (_typing) ...[
@@ -488,11 +489,12 @@ class _TicketEditorState extends State<TicketEditor> {
         if (s.featured) s.source,
     }.take(8).toList();
     return LayoutBuilder(builder: (context, box) {
-      final columns = math.max(4, (box.maxWidth / 86).floor());
+      // 날짜까지 한눈에 들어오도록 한 줄만 씁니다.
+      final columns = math.max(5, (box.maxWidth / 86).floor());
       final width = box.maxWidth / columns;
-      final shown = featured.take(columns * 2 - 1);
-      return Wrap(
-        runSpacing: 14,
+      final shown = featured.take(columns - 1);
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           for (final source in shown)
             SizedBox(
@@ -590,7 +592,7 @@ class _TicketEditorState extends State<TicketEditor> {
                   const SizedBox(height: 8),
                 ],
                 const SizedBox(height: 4),
-                Text(
+                Prose(
                   '일찍 눌렀을 때 잃는 시간이 달라서, 신호가 울리는 순간을 여기에 맞춰 옮겨요. '
                   '잘 모르겠으면 그대로 두세요.',
                   style: AppText.caption.copyWith(color: colors.textDim),
@@ -650,7 +652,7 @@ class _ReminderSheetState extends State<ReminderSheet> {
   Widget build(BuildContext context) => SheetScaffold(
         title: '알림',
         children: [
-          Text(
+          Prose(
             '여러 개를 골라도 돼요. 알림을 누르면 바로 라이브 화면이 열려요.',
             style: AppText.body.copyWith(color: AppColors.of(context).textDim),
           ),
@@ -705,7 +707,7 @@ class _UrlSheetState extends State<_UrlSheet> {
         title: '예매 페이지',
         footer: AppButton('완료', onTap: _done),
         children: [
-          Text(
+          Prose(
             '공연 상세 페이지 주소를 넣어 두면 라이브 화면에서 바로 열 수 있어요.',
             style: AppText.body.copyWith(color: AppColors.of(context).textDim),
           ),

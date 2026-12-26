@@ -8,6 +8,7 @@ import '../design/tokens.dart';
 import '../widgets/controls.dart';
 import '../widgets/sheet.dart';
 import '../widgets/surfaces.dart';
+import '../widgets/prose.dart';
 
 /// 신호 설정. 라이브 화면과 설정 화면이 함께 씁니다.
 class SignalRows extends StatelessWidget {
@@ -103,7 +104,7 @@ class _SoundSheetState extends State<SoundSheet> {
                 ],
               ),
               const SizedBox(height: 12),
-              Text(
+              Prose(
                 '블루투스 이어폰은 소리가 0.1~0.3초 늦게 들려요. '
                 '기기가 알려주는 만큼은 자동으로 당겨 드리지만, 실전에서는 '
                 '스피커나 유선 이어폰이 가장 정확해요.',

@@ -111,7 +111,7 @@ class StagePainter extends CustomPainter {
       text = serverClockText(countdown.clockUs(now));
       style = const DigitStyle(width: 62, weight: 560);
     } else {
-      final view = countdownText(left, beat);
+      final view = countdownText(left, beat, nowUs: countdown.clockUs(now));
       text = view.text;
       style = DigitStyle(width: view.width, weight: view.weight.toDouble());
     }

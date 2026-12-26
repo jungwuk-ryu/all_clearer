@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 
 import '../core/time/boundary_sampler.dart';
 import '../core/time/clock_fix.dart';
@@ -11,6 +11,7 @@ import '../core/timing/golden_timing.dart';
 import '../data/ticket.dart';
 import '../platform/pip_output.dart';
 import '../services/services.dart';
+import '../services/spotlight.dart';
 
 enum LivePhase {
   /// 1분 넘게 남음.
@@ -33,9 +34,13 @@ enum LivePhase {
 ///
 /// 시계를 맞추고, 골든 타이밍을 계산하고, 신호를 예약하고, 작은 창에 알리는 일을 모두
 /// 여기서 합니다. 화면은 이 객체에게 "지금 몇 초 남았어?"만 물어봅니다.
-class LiveSession extends ChangeNotifier implements Countdown {
-  LiveSession(this.services, this._ticket, {this.rehearsal = false})
-      : _state = services.clocks.stateOf(_ticket.source);
+class LiveSession extends ChangeNotifier implements Countdown, Performer {
+  LiveSession(
+    this.services,
+    this._ticket, {
+    this.rehearsal = false,
+    this.embedded = false,
+  }) : _state = services.clocks.stateOf(_ticket.source);
 
   final AppServices services;
 
@@ -44,6 +49,10 @@ class LiveSession extends ChangeNotifier implements Countdown {
 
   /// 오픈을 미리 겪어 보는 연습. 13초 뒤에 열리는 것으로 칩니다.
   final bool rehearsal;
+
+  /// 넓은 화면의 한 칸에 저절로 펼쳐진 것. 사용자가 일부러 연 것이 아니므로, 오픈이
+  /// 멀었으면 서버에 요청을 보내거나 화면을 켜 두지 않습니다.
+  final bool embedded;
 
   Ticket _ticket;
   Ticket get ticket => _ticket;
@@ -60,10 +69,13 @@ class LiveSession extends ChangeNotifier implements Countdown {
   ClockFix? _frozen;
 
   Timer? _timer;
+  AppLifecycleListener? _lifecycle;
   bool _started = false;
+  bool _awake = false;
   final Set<int> _resynced = {};
 
   static const _freezeUs = 12000000;
+  static const _hourUs = 3600000000;
   static const _openForUs = 2600000;
 
   /// 되풀이되는 시계는 이만큼 뒤에 다음 차례로 넘어갑니다.
@@ -101,17 +113,51 @@ class LiveSession extends ChangeNotifier implements Countdown {
   void start() {
     if (_started) return;
     _started = true;
-    if (state.basis != _ticket.basis) state.basis = _ticket.basis;
     _aim();
     state.addListener(_changed);
     services.store.addListener(_settingsChanged);
-    services.keepAwake(true);
+    services.spotlight.take(this);
+    _lifecycle = AppLifecycleListener(onResume: _resumed);
     _timer = Timer.periodic(const Duration(milliseconds: 200), (_) => _tick());
+    _keepAwake();
     _apply();
-    if (!rehearsal) {
-      unawaited(state.sync());
-      services.telemetry.liveStarted(_ticket.source);
-    }
+    // 화면을 짓는 도중에 불리므로, 다른 화면까지 알리는 일은 다 지은 뒤에 합니다.
+    scheduleMicrotask(() {
+      if (_disposed) return;
+      if (state.basis != _ticket.basis) state.basis = _ticket.basis;
+      if (rehearsal) return;
+      _syncIfUseful();
+      if (!embedded) services.telemetry.liveStarted(_ticket.source);
+    });
+  }
+
+  /// 다른 앱에 다녀온 사이 시계가 흘렀을 수 있습니다. 재어 둔 지 얼마 안 됐으면 그대로
+  /// 씁니다.
+  void _resumed() {
+    if (rehearsal || _frozen != null) return;
+    _syncIfUseful();
+    _apply();
+  }
+
+  void _syncIfUseful() {
+    final left = beatLeftUs(services.clock.nowUs());
+    if (embedded && left > 24 * _hourUs) return;
+    // 마지막 순간에는 새로 재지 않습니다.
+    if (left > 0 && left < 14000000) return;
+    unawaited(state.sync());
+  }
+
+  void _keepAwake() {
+    final on = !embedded || beatLeftUs(services.clock.nowUs()).abs() < _hourUs;
+    if (on == _awake) return;
+    _awake = on;
+    services.keepAwake(on);
+  }
+
+  @override
+  void onSpotlight() {
+    services.keepAwake(_awake);
+    _apply();
   }
 
   /// 다음에 열리는 순간을 겨눕니다.
@@ -174,12 +220,27 @@ class LiveSession extends ChangeNotifier implements Countdown {
   /// 지금까지 알게 된 것을 신호와 작은 창에 반영합니다.
   void _apply() {
     _golden = services.goldenFor(_ticket);
+    if (!services.spotlight.has(this)) return;
     final settings = services.store.settings;
     if (beatLeftUs(services.clock.nowUs()) > -1000000) {
       services.cues.arm(beatAtUs, settings);
     }
     services.pip.update(scene);
-    services.pip.setAutoEnter(settings.autoPip && phase != LivePhase.after, scene);
+    _autoPip(settings.autoPip && phase != LivePhase.after);
+  }
+
+  /// 안드로이드의 작은 창은 앱 화면 전체를 줄인 것이라, 한 칸에 들어 있을 때는 저절로
+  /// 띄우지 않습니다.
+  void _autoPip(bool on) => services.pip.setAutoEnter(
+      on && !(embedded && !expanded && services.pip.showsApp), scene);
+
+  /// 한 칸에 있다가 전체 화면으로 커진 상태.
+  bool _expanded = false;
+  bool get expanded => _expanded;
+  set expanded(bool value) {
+    if (_expanded == value) return;
+    _expanded = value;
+    _apply();
   }
 
   void _tick() {
@@ -197,11 +258,12 @@ class LiveSession extends ChangeNotifier implements Countdown {
       return;
     }
     if (!rehearsal) _resync(left ~/ 1000000);
+    _keepAwake();
     final current = phaseAt(now);
     if (current != _lastPhase) {
       _lastPhase = current;
-      if (current == LivePhase.after) {
-        services.pip.setAutoEnter(false, scene);
+      if (current == LivePhase.after && services.spotlight.has(this)) {
+        _autoPip(false);
       }
       notifyListeners();
     }
@@ -251,16 +313,23 @@ class LiveSession extends ChangeNotifier implements Countdown {
     return .10 + .84 * t.clamp(0.0, 1.0);
   }
 
+  bool _disposed = false;
+
   @override
   void dispose() {
+    _disposed = true;
     _timer?.cancel();
+    _lifecycle?.dispose();
     if (_started) {
       state.removeListener(_changed);
       services.store.removeListener(_settingsChanged);
-      services.cues.disarm();
-      services.pip.setAutoEnter(false, null);
-      services.keepAwake(false);
-      if (services.pip.active.value) unawaited(services.pip.exit());
+      if (services.spotlight.has(this)) {
+        services.cues.disarm();
+        services.pip.setAutoEnter(false, null);
+        services.keepAwake(false);
+        if (services.pip.active.value) unawaited(services.pip.exit());
+      }
+      services.spotlight.leave(this);
     }
     super.dispose();
   }

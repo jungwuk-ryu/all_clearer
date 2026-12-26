@@ -48,6 +48,8 @@ class _PressableState extends State<Pressable> {
     final enabled = widget.onTap != null;
     final colors = AppColors.of(context);
     return Semantics(
+      // 옆의 글과 합쳐지지 않고 버튼 하나로 읽히게 합니다.
+      container: true,
       button: true,
       enabled: enabled,
       selected: widget.selected,
