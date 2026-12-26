@@ -1,6 +1,8 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:foldable/foldable.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 /// 조작 막대를 놓을 자리.
@@ -43,6 +45,18 @@ class AppLayout {
   Offset sheetAnchor({bool typing = false}) => isTabletop && typing
       ? Offset.zero
       : Offset(size.width, size.height);
+
+  /// 떠 있는 막대를 화면 끝에서 얼마나 떼어 놓을지. [inset]은 그쪽의 시스템 여백입니다.
+  ///
+  /// 홈 막대나 카메라 자리는 살짝 걸쳐도 되지만, 안드로이드의 내비게이션 버튼은
+  /// 덮으면 둘 다 누르기 어려워집니다. 그 앞에 따로 세웁니다.
+  static double barGap(double inset) =>
+      hasButtons(inset) ? inset + 8 : math.max(14, inset - 6);
+
+  /// 시스템 여백 [inset]에 안드로이드의 내비게이션 버튼 셋이 서 있는지. 제스처로 쓰는
+  /// 기기의 홈 막대는 이보다 얇습니다.
+  static bool hasButtons(double inset) =>
+      defaultTargetPlatform == TargetPlatform.android && inset >= 40;
 
   /// 세로가 아주 짧은 창(가로로 든 휴대폰, 닫은 iPhone Duo).
   bool get isShort => size.height < 560;

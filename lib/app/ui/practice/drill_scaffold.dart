@@ -1,11 +1,11 @@
 import 'dart:math' as math;
 
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../design/app_icons.dart';
 import '../design/layout.dart';
 import '../design/ramp.dart';
+import '../design/system_bars.dart';
 import '../design/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/horizon.dart';
@@ -175,8 +175,8 @@ class _DrillScaffoldState extends State<DrillScaffold> {
         standing ? layout.fold!.top / layout.size.height : widget.line ?? 1.14;
     return AppColorsScope(
       colors: AppColors.dark,
-      child: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: SystemUiOverlayStyle.light,
+      child: SystemBars(
+        over: Beam.ink,
         child: Stack(
           children: [
             Positioned.fill(

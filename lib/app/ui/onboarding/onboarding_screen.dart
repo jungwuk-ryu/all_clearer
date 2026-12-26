@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../services/services.dart';
+import '../design/system_bars.dart';
 import '../design/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/horizon.dart';
@@ -78,8 +79,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   @override
   Widget build(BuildContext context) => AppColorsScope(
         colors: AppColors.dark,
-        child: AnnotatedRegion<SystemUiOverlayStyle>(
-          value: SystemUiOverlayStyle.light,
+        child: SystemBars(
+          over: Beam.ink,
           child: ColoredBox(
             color: Beam.ink,
             child: LayoutBuilder(builder: (context, box) {

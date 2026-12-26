@@ -8,6 +8,7 @@ import 'book/book_view.dart';
 import 'design/app_icons.dart';
 import 'design/glass.dart';
 import 'design/layout.dart';
+import 'design/system_bars.dart';
 import 'design/tokens.dart';
 import 'editor/ticket_editor.dart';
 import 'home/home_view.dart';
@@ -79,8 +80,6 @@ class _ShellState extends State<Shell> {
     if (saved != null && mounted) setState(() => _tab = _Tab.tickets);
   }
 
-  static const _barRoom = 84.0;
-
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
@@ -88,19 +87,21 @@ class _ShellState extends State<Shell> {
     final media = MediaQuery.of(context);
     final side = layout.bar;
     final pad = media.padding;
+    // 막대의 두께에 숨 쉴 틈을 더해 내용의 끝을 비웁니다.
     final inner = media.copyWith(
       padding: pad.copyWith(
         bottom: side == BarSide.bottom
-            ? (pad.bottom > 0 ? pad.bottom : 12) + _barRoom
+            ? AppLayout.barGap(pad.bottom) + 90
             : pad.bottom,
-        left: side == BarSide.leading ? pad.left + _barRoom : pad.left,
-        right: side == BarSide.trailing ? pad.right + _barRoom - 8 : pad.right,
+        left: side == BarSide.leading ? pad.left + 84 : pad.left,
+        right: side == BarSide.trailing
+            ? AppLayout.barGap(pad.right) + 76
+            : pad.right,
       ),
     );
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: colors.isDark
-          ? SystemUiOverlayStyle.light
-          : SystemUiOverlayStyle.dark,
+    return SystemBars(
+      over: colors.background,
+      scrolls: true,
       child: ColoredBox(
         color: colors.background,
         child: Stack(
@@ -135,7 +136,7 @@ class _ShellState extends State<Shell> {
         BarSide.bottom => Positioned(
             left: 0,
             right: 0,
-            bottom: pad.bottom > 0 ? pad.bottom - 6 : 14,
+            bottom: AppLayout.barGap(pad.bottom),
             child: Center(child: bar),
           ),
         BarSide.leading => Positioned(
@@ -145,7 +146,7 @@ class _ShellState extends State<Shell> {
             child: Center(child: bar),
           ),
         BarSide.trailing => Positioned(
-            right: (pad.right > 12 ? pad.right - 6 : 12),
+            right: AppLayout.barGap(pad.right),
             top: pad.top,
             bottom: pad.bottom,
             child: Center(child: bar),

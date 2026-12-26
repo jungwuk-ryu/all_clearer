@@ -1,5 +1,4 @@
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../core/time/sync_types.dart';
@@ -7,6 +6,7 @@ import '../../core/time/time_source.dart';
 import '../../data/sites.dart';
 import '../../services/services.dart';
 import '../design/app_icons.dart';
+import '../design/system_bars.dart';
 import '../design/tokens.dart';
 import '../editor/site_picker.dart';
 import '../format.dart';
@@ -116,10 +116,9 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
     final colors = AppColors.of(context);
     final readings = _readings.values.toList()
       ..sort((a, b) => a.reachUs.compareTo(b.reachUs));
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: colors.isDark
-          ? SystemUiOverlayStyle.light
-          : SystemUiOverlayStyle.dark,
+    return SystemBars(
+      over: colors.background,
+      scrolls: true,
       child: ColoredBox(
         color: colors.background,
         child: PageFrame(

@@ -1,9 +1,9 @@
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../data/ticket.dart';
 import '../../live/live_session.dart';
 import '../../services/services.dart';
+import '../design/system_bars.dart';
 import '../design/tokens.dart';
 import '../routes.dart';
 import 'live_view.dart';
@@ -55,8 +55,8 @@ class _LiveScreenState extends State<LiveScreen> {
   @override
   Widget build(BuildContext context) {
     final pip = _services.pip;
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+    return SystemBars(
+      over: Beam.ink,
       child: ColoredBox(
         color: Beam.ink,
         child: ValueListenableBuilder(

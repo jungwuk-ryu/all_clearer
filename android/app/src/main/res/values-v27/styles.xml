@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 앱이 켜지는 동안에도 내비게이션 바가 화면과 이어지게 합니다. 그 위의
+         아이콘을 어둡게 그릴 수 있는 안드로이드 8.1부터 씁니다. -->
+    <style name="LightBars" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:navigationBarColor">@color/launch_background</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>

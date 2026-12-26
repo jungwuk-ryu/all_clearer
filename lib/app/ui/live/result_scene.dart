@@ -11,6 +11,7 @@ import '../../data/ticket.dart';
 import '../../services/services.dart';
 import '../design/app_icons.dart';
 import '../design/layout.dart';
+import '../design/system_bars.dart';
 import '../design/tokens.dart';
 import '../editor/ticket_editor.dart';
 import '../routes.dart';
@@ -239,8 +240,8 @@ class _ResultSceneState extends State<ResultScene>
     final g = ResultGeometry.of(context);
     return AppColorsScope(
       colors: AppColors.dark,
-      child: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: SystemUiOverlayStyle.light,
+      child: SystemBars(
+        over: Beam.ink,
         child: Horizon(
           state: _horizon,
           line: g.lineY / MediaQuery.sizeOf(context).height,

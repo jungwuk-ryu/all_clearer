@@ -40,6 +40,14 @@ class Device {
   /// 가장 작은 축에 드는 휴대폰.
   static const small = Device('small', Size(360, 640),
       padding: EdgeInsets.only(top: 24), platform: TargetPlatform.android);
+
+  /// 내비게이션 버튼 셋을 쓰는 갤럭시. 눕히면 버튼이 옆으로 갑니다.
+  static const buttons = Device('buttons', Size(360, 780),
+      padding: EdgeInsets.only(top: 32, bottom: 48),
+      platform: TargetPlatform.android);
+  static const buttonsSide = Device('buttons-side', Size(780, 360),
+      padding: EdgeInsets.fromLTRB(0, 24, 48, 0),
+      platform: TargetPlatform.android);
   static const landscape = Device('landscape', Size(852, 393),
       padding: EdgeInsets.fromLTRB(59, 0, 59, 21));
   static const tablet = Device('tablet', Size(1194, 834),
@@ -80,6 +88,8 @@ class Device {
   static const all = [
     phone,
     small,
+    buttons,
+    buttonsSide,
     landscape,
     tablet,
     tabletTall,

@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -12,6 +11,7 @@ import '../../data/settings.dart';
 import '../../services/reminders.dart';
 import '../../services/services.dart';
 import '../design/app_icons.dart';
+import '../design/system_bars.dart';
 import '../design/tokens.dart';
 import '../editor/ticket_editor.dart';
 import '../format.dart';
@@ -45,10 +45,9 @@ class SettingsScreen extends StatelessWidget {
         final settings = store.settings;
         final profile = store.tapProfile;
         void set(Settings next) => store.settings = next;
-        return AnnotatedRegion<SystemUiOverlayStyle>(
-          value: colors.isDark
-              ? SystemUiOverlayStyle.light
-              : SystemUiOverlayStyle.dark,
+        return SystemBars(
+          over: colors.background,
+          scrolls: true,
           child: ColoredBox(
             color: colors.background,
             child: PageFrame(
