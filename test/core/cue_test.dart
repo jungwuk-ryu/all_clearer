@@ -39,8 +39,6 @@ class FakeSound implements SoundOutput {
   @override
   void play(CueKind kind) {}
   @override
-  int? get outputLatencyUs => null;
-  @override
   Future<void> release() async => released++;
 }
 
@@ -222,33 +220,53 @@ void main() {
   });
 
   group('AudioTimeline', () {
-    test('들쭉날쭉한 엔진 시간에서 버퍼 경계를 찾아낸다', () {
-      const buffer = 21333;
-      final timeline = AudioTimeline(bufferUs: buffer);
-      final random = math.Random(3);
-      // 엔진 시간 0인 버퍼가 단조 시각 5,000,000에 섞였다고 하면
-      const origin = 5000000;
-      var t = origin + 1000000;
-      for (var i = 0; i < 120; i++) {
-        t += 3000 + random.nextInt(9000);
-        final mixed = (t - origin) ~/ buffer * buffer;
-        timeline.observe(t, mixed);
+    /// 장치가 한 번에 가져가는 표본 수. 기기마다 다릅니다.
+    const callbacks = [96, 144, 192, 240, 256, 480, 512, 557, 960, 1024, 1920, 2048];
+
+    test('안드로이드: 기기가 소리를 어떤 크기로 가져가도 들리는 때를 맞힌다', () {
+      for (final callback in callbacks) {
+        final device = _Device(block: 487, callback: callback, latencyUs: 34000, seed: callback);
+        final timeline = AudioTimeline(blockUs: 487 * 1000000 ~/ 48000);
+        device.run(forUs: 1500000, everyUs: 9000, read: (at) {
+          timeline.observeQueue(at, device.engineUs, device.remainingUs(at));
+        });
+        expect(timeline.offsetUs!, closeTo(device.offsetUs, 1800), reason: '$callback');
       }
-      final at = t + 3000000;
-      final engine = timeline.engineTimeFor(at, latencyUs: 30000);
-      // 엔진 시간 E의 표본은 origin + E + buffer에 장치로 나가 30ms 뒤 들립니다.
-      expect(origin + engine + buffer + 30000, closeTo(at, 900));
     });
 
-    test('장치가 다시 시작되면 예전 기준을 버린다', () {
-      final timeline = AudioTimeline(bufferUs: 20000);
-      for (var i = 0; i < 20; i++) {
-        timeline.observe(1000000 + i * 10000, i * 10000);
+    test('iOS: 부탁한 크기나 그 배수로 가져가면 들리는 때를 맞힌다', () {
+      for (final callback in [512, 1024, 4096]) {
+        final device = _Device(block: 512, callback: callback, latencyUs: 21000, seed: callback);
+        final timeline = AudioTimeline(blockUs: 512 * 1000000 ~/ 48000);
+        device.run(forUs: 1500000, everyUs: 9000, read: (at) {
+          timeline.observe(at, device.engineUs, 21000);
+        });
+        expect(timeline.offsetUs!, closeTo(device.offsetUs, 1500), reason: '$callback');
       }
-      for (var i = 0; i < 20; i++) {
-        timeline.observe(3000000 + i * 10000, i * 10000);
+    });
+
+    test('소리가 끊겨 밀리면 1초 안에 따라간다', () {
+      for (final queue in [true, false]) {
+        final device = _Device(block: 512, callback: 192, latencyUs: 30000, seed: 9);
+        final timeline = AudioTimeline(blockUs: 512 * 1000000 ~/ 48000);
+        void read(int at) => queue
+            ? timeline.observeQueue(at, device.engineUs, device.remainingUs(at))
+            : timeline.observe(at, device.engineUs, 30000);
+        device.run(forUs: 3000000, everyUs: 9000, read: read);
+        final before = timeline.offsetUs!;
+        device.stall(40000);
+        device.run(forUs: 1000000, everyUs: 9000, read: read);
+        expect(timeline.offsetUs! - before, closeTo(40000, 2500), reason: 'queue: $queue');
       }
-      expect(timeline.engineTimeFor(4000000, latencyUs: 0), 4000000 - 3000000 - 20000);
+    });
+
+    test('읽은 것이 모자라면 모른다고 한다', () {
+      final timeline = AudioTimeline(blockUs: 10000);
+      expect(timeline.offsetUs, isNull);
+      for (var i = 0; i < 7; i++) {
+        timeline.observe(i * 9000, i * 9000, 20000);
+      }
+      expect(timeline.offsetUs, isNull);
     });
   });
 
@@ -274,4 +292,84 @@ void main() {
       expect(wav.length, 44 + BeatSynth.render(SoundTheme.wood, CueKind.beat).length * 2);
     });
   });
+}
+
+/// 소리를 [block]개씩 섞어 두고 [callback]개씩 가져가는 가짜 장치.
+///
+/// 실제 엔진(miniaudio)처럼 한 묶음을 다 넘기는 즉시 다음 묶음을 섞습니다.
+class _Device {
+  _Device({
+    required this.block,
+    required this.callback,
+    required this.latencyUs,
+    required int seed,
+  }) : _random = math.Random(seed);
+
+  static const rate = 48000;
+
+  final int block;
+  final int callback;
+  final int latencyUs;
+  final math.Random _random;
+
+  static const _startUs = 7000000;
+
+  int _nowUs = _startUs;
+  int _originUs = _startUs;
+  int _delivered = 0;
+  int _mixed = 0;
+  int _ready = 0;
+  double _nextUs = _startUs.toDouble();
+
+  int _us(num frames) => (frames * 1000000 / rate).round();
+
+  int get engineUs => _us(_mixed);
+
+  /// 엔진 시간 0의 소리가 실제로 들리는 때.
+  int get offsetUs => _originUs + latencyUs;
+
+  /// 넘긴 소리가 모두 나가기까지 남은 시간. 장치의 기록은 조금씩 흔들립니다.
+  int remainingUs(int at) =>
+      offsetUs + _us(_delivered) - at + _random.nextInt(600) - 300;
+
+  /// 장치가 [us] 동안 소리를 가져가지 못했습니다.
+  void stall(int us) {
+    _nowUs += us;
+    _nextUs += us;
+    _originUs += us;
+  }
+
+  void _pull() {
+    var need = callback;
+    if (_ready == 0) {
+      _mixed += block;
+      _ready = block;
+    }
+    while (need > 0) {
+      final n = math.min(need, _ready);
+      need -= n;
+      _ready -= n;
+      _delivered += n;
+      if (_ready == 0) {
+        _mixed += block;
+        _ready = block;
+      }
+    }
+  }
+
+  void run({
+    required int forUs,
+    required int everyUs,
+    required void Function(int at) read,
+  }) {
+    final end = _nowUs + forUs;
+    while (_nowUs < end) {
+      _nowUs += everyUs + _random.nextInt(4000);
+      while (_nextUs <= _nowUs) {
+        _pull();
+        _nextUs += callback * 1000000 / rate;
+      }
+      read(_nowUs);
+    }
+  }
 }

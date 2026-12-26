@@ -57,8 +57,6 @@ class FakeSound implements SoundOutput {
   @override
   void play(CueKind kind) {}
   @override
-  int? get outputLatencyUs => 21000;
-  @override
   Future<void> release() async {}
 }
 

@@ -20,9 +20,6 @@ abstract class SoundOutput {
   /// 화면과 상관없이 바로 한 번 들려줍니다.
   void play(CueKind kind);
 
-  /// 스피커나 이어폰까지 나가는 데 걸리는 시간. 아직 모르면 null.
-  int? get outputLatencyUs;
-
   Future<void> release();
 }
 

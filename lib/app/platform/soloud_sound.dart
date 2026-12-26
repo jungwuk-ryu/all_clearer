@@ -10,6 +10,7 @@ import '../core/cue/cue_plan.dart';
 import '../core/cue/outputs.dart';
 import '../core/time/monotonic_clock.dart';
 import '../data/settings.dart';
+import 'audio_tap.dart';
 
 /// 오디오 엔진의 시간축에 소리를 미리 심어 두는 출력.
 ///
@@ -20,12 +21,30 @@ class SoloudSound implements SoundOutput {
   SoloudSound({MonotonicClock? clock})
       : _clock = clock ?? MonotonicClock.instance;
 
-  static const _bufferFrames = 1024;
-  static const _bufferUs = _bufferFrames * 1000000 ~/ BeatSynth.sampleRate;
+  static final bool _isAndroid =
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  /// 엔진이 한 번에 섞는 표본 수.
+  ///
+  /// 안드로이드 기기는 96·192·256·480개처럼 저마다 다른 크기로 소리를 가져갑니다.
+  /// 어느 크기와도 박자가 겹치지 않는 수라야 [AudioTimeline]의 추정이 치우치지
+  /// 않습니다. 브라우저는 2의 거듭제곱만 받고, 화면을 그리느라 바쁜 동안 소리가
+  /// 끊기지 않도록 넉넉해야 합니다.
+  static final int _blockFrames = kIsWeb
+      ? 2048
+      : _isAndroid
+          ? 487
+          : 512;
+  static final int _blockUs =
+      _blockFrames * 1000000 ~/ BeatSynth.sampleRate;
 
   final MonotonicClock _clock;
   final SoLoud _engine = SoLoud.instance;
-  final AudioTimeline _timeline = AudioTimeline(bufferUs: _bufferUs);
+  late final AudioTap _tap = AudioTap(
+    clock: _clock,
+    engineUs: () => _engine.getEngineTime().inMicroseconds,
+  );
+  AudioTimeline _timeline = AudioTimeline(blockUs: _blockUs);
 
   Map<CueKind, AudioSource> _sources = const {};
   SoundTheme? _theme;
@@ -61,12 +80,14 @@ class SoloudSound implements SoundOutput {
         await _configureSession();
         await _engine.init(
           sampleRate: BeatSynth.sampleRate,
-          bufferSize: _bufferFrames,
+          bufferSize: _blockFrames,
           channels: Channels.stereo,
         );
         // 소리가 없는 동안에도 장치를 켜 두어야 첫 박이 늦지 않습니다.
         _engine.setAudioDeviceIdleTimeout(null);
         _sources = const {};
+        _timeline = AudioTimeline(blockUs: _blockUs);
+        _tap.attach();
       }
       final old = _sources.values.toList();
       final fresh = <CueKind, AudioSource>{};
@@ -118,24 +139,36 @@ class SoloudSound implements SoundOutput {
   }
 
   void _observe() {
-    if (!_engine.isInitialized) return;
+    if (!_engine.isInitialized || _tap.offsetUs != null) return;
     final before = _clock.nowUs();
     final engine = _engine.getEngineTime().inMicroseconds;
+    final reported = _engine.getHardwareOutputLatency().inMicroseconds;
     final after = _clock.nowUs();
-    if (after - before < 2000) {
-      _timeline.observe(before + (after - before) ~/ 2, engine);
+    // 읽는 사이에 다른 일이 끼어들었으면 짝이 맞지 않습니다.
+    if (after - before > 2000) return;
+    final at = before + (after - before) ~/ 2;
+    if (_isAndroid && reported > 0) {
+      _timeline.observeQueue(at, engine, reported);
+    } else {
+      _timeline.observe(at, engine, _latencyOf(reported));
     }
   }
 
-  @override
-  int? get outputLatencyUs {
-    if (!_engine.isInitialized) return null;
-    final us = _engine.getHardwareOutputLatency().inMicroseconds;
-    return us <= 0 ? null : us;
+  /// 장치가 가져간 첫 소리가 들리기까지 걸리는 시간.
+  ///
+  /// 플랫폼이 알려 주는 값에는 장치의 버퍼에서 차례를 기다리는 시간이 빠져 있기도
+  /// 합니다. 아예 알려 주지 않으면 내장 스피커의 흔한 값을 씁니다.
+  int _latencyOf(int reportedUs) {
+    final us = reportedUs > 0 ? reportedUs : 20000;
+    if (kIsWeb) return us + _blockUs;
+    return switch (defaultTargetPlatform) {
+      TargetPlatform.macOS => us + _blockUs,
+      TargetPlatform.windows || TargetPlatform.linux => us + _blockUs * 2,
+      _ => us,
+    };
   }
 
-  /// 지연을 아직 모르면 내장 스피커의 흔한 값을 씁니다.
-  int get _latencyUs => outputLatencyUs ?? 20000;
+  int? get _offsetUs => _tap.offsetUs ?? _timeline.offsetUs;
 
   @override
   void schedule(List<TimedCue> cues) {
@@ -149,14 +182,15 @@ class SoloudSound implements SoundOutput {
   }
 
   void _book() {
-    if (!_timeline.isReady) return;
-    final now = _clock.nowUs();
-    final latency = _latencyUs;
+    final offset = _offsetUs;
+    if (offset == null) return;
+    final mixed = _engine.getEngineTime().inMicroseconds;
     for (final cue in _pending) {
-      if (cue.atUs < now + latency + 10000) continue;
       final source = _sources[cue.kind];
-      if (source == null) continue;
-      final engineUs = _timeline.engineTimeFor(cue.atUs, latencyUs: latency);
+      final engineUs = cue.atUs - offset;
+      // 이미 섞은 구간이라 제때 낼 수 없는 신호는 버립니다. 늦은 박자는 없느니만
+      // 못합니다.
+      if (source == null || engineUs < mixed) continue;
       final handle =
           _engine.playScheduled(source, Duration(microseconds: engineUs));
       _bookings.add(_Booking(handle, cue, engineUs));
@@ -166,18 +200,16 @@ class SoloudSound implements SoundOutput {
   @override
   void refresh() {
     if (_pending.isEmpty || !_engine.isInitialized) return;
-    if (_bookings.isEmpty) {
-      _book();
-      return;
-    }
-    final latency = _latencyUs;
-    final soon = _clock.nowUs() + latency + 200000;
-    final rest = _bookings.where((b) => b.cue.atUs > soon).toList();
+    if (_bookings.isEmpty) return _book();
+    final offset = _offsetUs;
+    if (offset == null) return;
+    final soon = _engine.getEngineTime().inMicroseconds + 150000;
+    final rest = _bookings.where((b) => b.engineUs > soon).toList();
     if (rest.isEmpty) return;
     final next = rest.first;
-    final ideal = _timeline.engineTimeFor(next.cue.atUs, latencyUs: latency);
-    if ((ideal - next.engineUs).abs() < 3000) return;
-    // 이어폰을 바꿨거나 두 시계가 벌어졌습니다. 아직 울리지 않은 것만 옮깁니다.
+    if ((next.cue.atUs - offset - next.engineUs).abs() < 3000) return;
+    // 이어폰을 바꿨거나 소리가 끊겨 두 시계가 벌어졌습니다. 아직 울리지 않은 것만
+    // 옮깁니다.
     for (final booking in rest) {
       unawaited(_engine.stop(booking.handle));
       _bookings.remove(booking);
@@ -225,6 +257,7 @@ class SoloudSound implements SoundOutput {
   }
 
   Future<void> _shutDown() async {
+    _tap.detach();
     await _engine.deinitAsync();
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
       // 켜 둔 채로 두면 다른 앱의 소리 설정에 영향을 줍니다.
