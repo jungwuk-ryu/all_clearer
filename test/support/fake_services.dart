@@ -1,3 +1,5 @@
+import 'dart:ui' show Rect;
+
 import 'package:allclearer/app/core/cue/cue_engine.dart';
 import 'package:allclearer/app/core/cue/cue_plan.dart';
 import 'package:allclearer/app/core/cue/outputs.dart';
@@ -11,6 +13,7 @@ import 'package:allclearer/app/core/time/time_source.dart';
 import 'package:allclearer/app/core/timing/kst.dart';
 import 'package:allclearer/app/data/settings.dart';
 import 'package:allclearer/app/data/store.dart';
+import 'package:allclearer/app/platform/page_opener.dart';
 import 'package:allclearer/app/platform/pip_output.dart';
 import 'package:allclearer/app/services/ad_service.dart';
 import 'package:allclearer/app/services/reminders.dart';
@@ -93,6 +96,7 @@ class FakePip implements PipOutput {
   final ValueNotifier<bool> active = ValueNotifier(false);
 
   PipScene? scene;
+  Rect? source;
   bool auto = false;
 
   @override
@@ -106,9 +110,37 @@ class FakePip implements PipOutput {
   @override
   void update(PipScene scene) => this.scene = scene;
   @override
+  void setSource(Rect rect) => source = rect;
+  @override
   void setAutoEnter(bool enabled, PipScene? scene) => auto = enabled;
   @override
   Future<void> exit() async => active.value = false;
+}
+
+/// 앱 밖으로 나가는 대신 무엇을 열려 했는지 적어 둡니다.
+class FakePages extends PageOpener {
+  FakePages({this.canSplit = false});
+
+  @override
+  bool canSplit;
+
+  final opened = <({Uri link, bool follow, bool beside})>[];
+
+  /// 여는 순간의 화면을 들여다봅니다.
+  void Function()? onOpen;
+
+  /// 열 수 있는 앱이 있는지.
+  bool works = true;
+
+  @override
+  Future<void> prepare() async {}
+
+  @override
+  Future<bool> open(Uri link, {bool follow = false, bool beside = false}) async {
+    onOpen?.call();
+    opened.add((link: link, follow: follow, beside: beside));
+    return works;
+  }
 }
 
 class FakeTelemetry extends Telemetry {
@@ -216,6 +248,7 @@ class FakeWorld {
   final _Awake _awake;
 
   FakePip get pip => services.pip as FakePip;
+  FakePages get pages => services.pages as FakePages;
   FakeSound get sound => services.cues.sound as FakeSound;
   AppStore get store => services.store;
 
@@ -256,6 +289,7 @@ class FakeWorld {
           clock: clock,
         ),
         pip: pip ?? FakePip(),
+        pages: FakePages(),
         reminders: FakeReminders(),
         telemetry: FakeTelemetry(),
         ads: FakeAds(),

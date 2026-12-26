@@ -1,3 +1,5 @@
+import 'dart:ui' show Rect;
+
 import 'package:flutter/foundation.dart';
 
 import '../core/time/monotonic_clock.dart';
@@ -37,6 +39,15 @@ class NativePip implements PipOutput {
   @override
   void update(PipScene scene) {
     if (_supported) NativeChannel.call<void>('pip.update', _message(scene));
+  }
+
+  @override
+  void setSource(Rect rect) {
+    if (!_supported || !showsApp) return;
+    NativeChannel.call<void>('pip.source', [
+      for (final edge in [rect.left, rect.top, rect.right, rect.bottom])
+        edge.round(),
+    ]);
   }
 
   @override

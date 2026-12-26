@@ -3,6 +3,7 @@ import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' show Rect;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
@@ -377,6 +378,10 @@ class WebPip implements PipOutput {
 
   @override
   void update(PipScene scene) => _scene = scene;
+
+  // 브라우저의 작은 창은 따로 그린 화면이라 줄어드는 자리가 없습니다.
+  @override
+  void setSource(Rect rect) {}
 
   // 브라우저는 사용자가 직접 누른 순간에만 작은 창을 허락합니다.
   @override

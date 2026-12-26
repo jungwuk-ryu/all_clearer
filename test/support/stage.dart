@@ -173,6 +173,7 @@ class Stage {
     debugDefaultTargetPlatformOverride = device.platform;
     FoldablePlatform.instance = _Hinge(device);
     final fake = world ?? await FakeWorld.create();
+    fake.pages.canSplit = device.platform == TargetPlatform.android;
     setUp?.call(fake);
     final view = tester.view
       ..devicePixelRatio = _ratio

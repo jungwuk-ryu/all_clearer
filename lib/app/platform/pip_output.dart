@@ -1,3 +1,5 @@
+import 'dart:ui' show Rect;
+
 import 'package:flutter/foundation.dart';
 
 export 'pip_output_web.dart' if (dart.library.io) 'pip_output_io.dart';
@@ -58,6 +60,10 @@ abstract class PipOutput {
 
   /// 시계가 다시 맞춰졌거나 다음 회차로 넘어갔을 때.
   void update(PipScene scene);
+
+  /// 앱 화면이 작은 창으로 줄어들 때 남길 자리. 창의 왼쪽 위에서부터 센 물리
+  /// 픽셀입니다.
+  void setSource(Rect rect);
 
   /// 앱을 벗어나는 순간 저절로 띄울지.
   void setAutoEnter(bool enabled, PipScene? scene);

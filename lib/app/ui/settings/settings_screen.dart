@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/time/sync_types.dart';
 import '../../core/time/time_source.dart';
@@ -174,10 +173,8 @@ class SettingsScreen extends StatelessWidget {
                       title: '소스 코드',
                       subtitle: 'github.com/jungwuk-ryu/all_clearer',
                       showCaret: true,
-                      onTap: () => launchUrl(
-                        Uri.parse('https://github.com/jungwuk-ryu/all_clearer'),
-                        mode: LaunchMode.externalApplication,
-                      ),
+                      onTap: () => services.pages.open(Uri.parse(
+                          'https://github.com/jungwuk-ryu/all_clearer')),
                     ),
                     ListRow(
                       title: '오픈소스 라이선스',

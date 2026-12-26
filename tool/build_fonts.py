@@ -39,6 +39,7 @@ ICONS = {
     "voice": "user-sound",
     "flash": "lightning",
     "pip": "picture-in-picture",
+    "split": "square-split-horizontal",
     "external": "arrow-square-out",
     "clock": "clock",
     "timer": "timer",

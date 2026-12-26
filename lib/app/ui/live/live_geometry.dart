@@ -42,6 +42,20 @@ class LiveGeometry {
   final bool side;
   final double maxDigits;
 
+  /// 앱 화면이 작은 창으로 줄어들 때 남길 자리. 작은 창과 같은 2:1로 숫자를 감싸서,
+  /// 큰 숫자가 그대로 작은 숫자가 되게 합니다.
+  Rect pipSource(Size size) {
+    final digits = stage.digits;
+    final width = math.min(digits.width, size.height * 2);
+    final height = width / 2;
+    return Rect.fromLTWH(
+      digits.center.dx - width / 2,
+      (digits.center.dy - height / 2).clamp(0.0, size.height - height),
+      width,
+      height,
+    );
+  }
+
   static const _page = 20.0;
   static const _headerHeight = 126.0;
 

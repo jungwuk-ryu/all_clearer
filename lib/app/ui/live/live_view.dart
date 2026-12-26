@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -73,14 +74,59 @@ class _LiveViewState extends State<LiveView>
     );
   }
 
+  /// 안드로이드에서는 앱 화면이 통째로 작은 창이 되거나 반으로 나뉩니다. 목록 옆
+  /// 한 칸에 들어 있을 때는 먼저 카운트다운만 남깁니다.
+  Future<void> _standAlone() async {
+    if (widget.onExpand == null) return;
+    widget.onExpand!();
+    await Future<void>.delayed(const Duration(milliseconds: 420));
+  }
+
+  /// 반으로 나눠도 양쪽 다 휴대폰만 한 화면인지. 펼친 폴드와 태블릿이 그렇습니다.
+  bool _canSplit(BuildContext context) =>
+      session.services.pages.canSplit &&
+      MediaQuery.sizeOf(context).shortestSide >= 600;
+
+  /// 예매 페이지를 엽니다. 카운트다운은 작은 창으로 그 위에 떠 있거나, [beside]면
+  /// 바로 옆에 남습니다.
+  Future<void> _openSite({bool beside = false}) async {
+    final link = session.ticket.link;
+    if (link == null) return;
+    final services = session.services;
+    final pip = services.pip;
+    final follow = !beside &&
+        services.store.settings.autoPip &&
+        pip.isSupported &&
+        !pip.active.value &&
+        !kIsWeb &&
+        session.phase != LivePhase.after;
+    if (beside || follow && pip.showsApp) {
+      await _standAlone();
+    } else if (follow) {
+      await pip.enter(session.scene);
+    }
+    final opened = await services.pages
+        .open(link, follow: follow && pip.showsApp, beside: beside);
+    if (!opened && mounted) {
+      showToast(context, '페이지를 열지 못했어요. 주소를 확인해 주세요.',
+          icon: AppIcons.warningCircleFill);
+    }
+  }
+
+  Rect? _pipSource;
+
+  /// 작은 창으로 줄어들 자리를 미리 알려 둡니다. 창의 물리 픽셀로 셉니다.
+  void _tellPipSource(Rect rect, double ratio) {
+    final source = Rect.fromLTRB(rect.left * ratio, rect.top * ratio,
+        rect.right * ratio, rect.bottom * ratio);
+    if (source == _pipSource) return;
+    session.services.pip.setSource(_pipSource = source);
+  }
+
   Future<void> _pip() async {
     final pip = session.services.pip;
     if (pip.active.value) return pip.exit();
-    if (pip.showsApp && widget.onExpand != null) {
-      // 앱 화면이 그대로 작은 창이 되므로 카운트다운만 남긴 다음 띄웁니다.
-      widget.onExpand!();
-      await Future<void>.delayed(const Duration(milliseconds: 420));
-    }
+    if (pip.showsApp) await _standAlone();
     final ok = await pip.enter(session.scene);
     if (!ok && mounted) {
       showToast(context, '작은 창을 띄우지 못했어요. 기기 설정에서 PIP 모드를 허용해 주세요.',
@@ -100,6 +146,9 @@ class _LiveViewState extends State<LiveView>
             full ? media.padding : const EdgeInsets.only(top: 8),
             fold: full ? AppLayout.of(context).fold : null,
           );
+          if (full) {
+            _tellPipSource(geometry.pipSource(size), media.devicePixelRatio);
+          }
           return Horizon(
             state: _horizon,
             line: geometry.stage.lineY / size.height,
@@ -189,7 +238,13 @@ class _LiveViewState extends State<LiveView>
                       ? ResultPanel(
                           session: session,
                           compact: g.panel.height < ResultPanel.height)
-                      : LivePanel(session: session),
+                      : LivePanel(
+                          session: session,
+                          onOpen: _openSite,
+                          onOpenBeside: _canSplit(context)
+                              ? () => _openSite(beside: true)
+                              : null,
+                        ),
                 ),
               ),
             ),

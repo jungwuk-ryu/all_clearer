@@ -1,6 +1,4 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/time/sync_types.dart';
 import '../../core/timing/opening.dart';
@@ -12,7 +10,6 @@ import '../format.dart';
 import '../widgets/buttons.dart';
 import '../widgets/pressable.dart';
 import '../widgets/sheet.dart';
-import '../widgets/toast.dart';
 import 'checklist_sheet.dart';
 import 'golden_sheet.dart';
 import 'sync_sheet.dart';
@@ -20,9 +17,20 @@ import 'target_sheet.dart';
 
 /// 지평선 아래의 조작 영역: 계기판 셋, 예매 페이지로 가는 버튼, 신호 켜고 끄기.
 class LivePanel extends StatelessWidget {
-  const LivePanel({super.key, required this.session});
+  const LivePanel({
+    super.key,
+    required this.session,
+    required this.onOpen,
+    this.onOpenBeside,
+  });
 
   final LiveSession session;
+
+  /// 예매 페이지로 가기.
+  final VoidCallback onOpen;
+
+  /// 화면을 나눠 예매 페이지를 옆에 띄우기. 그럴 수 있는 넓은 화면에서만 있습니다.
+  final VoidCallback? onOpenBeside;
 
   @override
   Widget build(BuildContext context) {
@@ -79,11 +87,25 @@ class LivePanel extends StatelessWidget {
         ),
         const SizedBox(height: 14),
         if (ticket.link != null) ...[
-          AppButton(
-            '예매 페이지 열기',
-            icon: AppIcons.external,
-            kind: ButtonKind.bright,
-            onTap: () => openTicketSite(context, session),
+          Row(
+            spacing: 8,
+            children: [
+              Expanded(
+                child: AppButton(
+                  '예매 페이지 열기',
+                  icon: AppIcons.external,
+                  kind: ButtonKind.bright,
+                  onTap: onOpen,
+                ),
+              ),
+              if (onOpenBeside != null)
+                GlassIconButton(
+                  AppIcons.split,
+                  label: '예매 페이지를 옆에 나란히 열기',
+                  size: 54,
+                  onTap: onOpenBeside,
+                ),
+            ],
           ),
           const SizedBox(height: 14),
         ],
@@ -140,26 +162,6 @@ class LivePanel extends StatelessWidget {
         active: value,
         onTap: onTap,
       );
-}
-
-/// 예매 페이지를 열면서 카운트다운을 작은 창으로 띄웁니다.
-Future<void> openTicketSite(BuildContext context, LiveSession session) async {
-  final services = session.services;
-  final link = session.ticket.link;
-  if (link == null) return;
-  final pip = services.pip;
-  final follow = services.store.settings.autoPip &&
-      pip.isSupported &&
-      !pip.active.value &&
-      !kIsWeb &&
-      session.phase != LivePhase.after;
-  if (follow) await pip.enter(session.scene);
-  final opened = await launchUrl(link, mode: LaunchMode.externalApplication)
-      .catchError((Object _) => false);
-  if (!opened && context.mounted) {
-    showToast(context, '페이지를 열지 못했어요. 주소를 확인해 주세요.',
-        icon: AppIcons.warningCircleFill);
-  }
 }
 
 /// 숫자 하나와 이름 하나로 된 계기.

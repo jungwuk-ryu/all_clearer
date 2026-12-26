@@ -31,6 +31,8 @@ abstract final class AppIcons {
       IconData(0xe2de, fontFamily: 'AllClearIcons');
   static const pip =
       IconData(0xe64c, fontFamily: 'AllClearIcons');
+  static const split =
+      IconData(0xe870, fontFamily: 'AllClearIcons');
   static const external =
       IconData(0xe5de, fontFamily: 'AllClearIcons');
   static const clock =
@@ -221,6 +223,8 @@ abstract final class AppIcons {
       IconData(0xe2de, fontFamily: 'AllClearIconsFill');
   static const pipFill =
       IconData(0xe64c, fontFamily: 'AllClearIconsFill');
+  static const splitFill =
+      IconData(0xe870, fontFamily: 'AllClearIconsFill');
   static const externalFill =
       IconData(0xe5de, fontFamily: 'AllClearIconsFill');
   static const clockFill =

@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/cue/cue_plan.dart';
 import '../../core/timing/kst.dart';
@@ -56,8 +55,7 @@ Future<void> finishTicket(
 Future<void> openTicketLink(BuildContext context, Ticket ticket) async {
   final link = ticket.link;
   if (link == null) return;
-  final opened = await launchUrl(link, mode: LaunchMode.externalApplication)
-      .catchError((Object _) => false);
+  final opened = await AppScope.of(context).pages.open(link);
   if (!opened && context.mounted) {
     showToast(context, '페이지를 열지 못했어요. 주소를 확인해 주세요.',
         icon: AppIcons.warningCircleFill);

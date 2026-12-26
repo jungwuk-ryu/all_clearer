@@ -1,6 +1,7 @@
 package com.jungwuk.allclearer
 
 import android.content.res.Configuration
+import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -13,6 +14,7 @@ class MainActivity : FlutterActivity() {
     private var haptics: CueHaptics? = null
     private var speech: Speech? = null
     private val pip = PipController(this)
+    private val pages = PageOpener(this, pip)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -70,9 +72,23 @@ class MainActivity : FlutterActivity() {
                             pip.setAutoEnter(call.argument<Boolean>("enabled") ?: false)
                             result.success(null)
                         }
+                        "pip.source" -> {
+                            val (left, top, right, bottom) = call.arguments<List<Int>>()!!
+                            pip.setSource(Rect(left, top, right, bottom))
+                            result.success(null)
+                        }
                         // 안드로이드의 PiP는 앱 화면을 그대로 줄여 보여주므로 따로
                         // 그릴 것이 없습니다.
                         "pip.update", "pip.exit" -> result.success(null)
+                        "page.canSplit" -> result.success(pages.canSplit)
+                        "page.open" ->
+                            result.success(
+                                pages.open(
+                                    url = call.argument<String>("url").orEmpty(),
+                                    follow = call.argument<Boolean>("follow") ?: false,
+                                    beside = call.argument<Boolean>("beside") ?: false,
+                                ),
+                            )
                         else -> result.notImplemented()
                     }
                 }

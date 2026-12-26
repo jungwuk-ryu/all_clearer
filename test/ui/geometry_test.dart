@@ -48,6 +48,12 @@ void main() {
           reason: name);
       expect(g.panel.height, greaterThanOrEqualTo(180), reason: name);
     }
+    // 작은 창은 2:1입니다. 창 밖을 가리키거나 모양이 다르면 안드로이드가 무시합니다.
+    final source = g.pipSource(size);
+    expect(screen.expandToInclude(source), screen, reason: '$name 줄어들 자리');
+    expect(source.width / source.height, closeTo(2, .001), reason: name);
+    expect(source.contains(stage.digits.center), isTrue, reason: name);
+
     if (fold != null && !g.side) {
       expect(stage.lineY, closeTo(fold.top, 2), reason: '접힌 자리가 지평선');
       expect(g.panel.top, greaterThan(fold.bottom));
