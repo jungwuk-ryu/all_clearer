@@ -72,7 +72,7 @@ class StubCard extends StatelessWidget {
     final colors = AppColors.of(context);
     final unit = width / 100;
     return Semantics(
-      label: '${stub.title}, ${stub.place}, '
+      label: '${stub.title}, ${stub.place == stub.title ? '' : '${stub.place}, '}'
           '${t.year}년 ${t.month}월 ${t.day}일, ${stub.success ? '성공' : '놓침'}',
       child: ExcludeSemantics(
         child: Container(
@@ -134,16 +134,18 @@ class StubCard extends StatelessWidget {
                             width: 92,
                             color: const Color(0xFFA6ABBE)),
                       ),
-                      Text(
-                        stub.place,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textScaler: TextScaler.noScaling,
-                        style: AppText.caption.copyWith(
-                          fontSize: unit * (compact ? 6.2 : 4.9),
-                          color: const Color(0xFF878DA2),
+                      // 이름을 적지 않은 표는 제목이 곧 예매처입니다.
+                      if (stub.place != stub.title)
+                        Text(
+                          stub.place,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textScaler: TextScaler.noScaling,
+                          style: AppText.caption.copyWith(
+                            fontSize: unit * (compact ? 6.2 : 4.9),
+                            color: const Color(0xFF878DA2),
+                          ),
                         ),
-                      ),
                     ],
                   ),
                 ),

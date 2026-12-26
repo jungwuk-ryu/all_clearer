@@ -314,8 +314,11 @@ class EmptyTicket extends StatelessWidget {
                     weight: 620, width: 74, color: colors.text),
               ),
             ),
-            header: Text('한국 표준시',
-                style: AppText.label.copyWith(color: colors.textDim)),
+            // 아래 숫자가 같은 이름으로 읽힙니다.
+            header: ExcludeSemantics(
+              child: Text('한국 표준시',
+                  style: AppText.label.copyWith(color: colors.textDim)),
+            ),
             footer: Row(
               children: [
                 Expanded(
@@ -381,12 +384,12 @@ Future<void> showTicketMenu(BuildContext context, Ticket ticket) {
     builder: (context) {
       final colors = AppColors.of(context);
       final navigator = Navigator.of(context);
+      final when = openingText(ticket.opening, nowUs: services.nowUs());
       return SheetScaffold(
         title: ticket.displayTitle,
         children: [
           Prose(
-            '${ticket.placeName} · '
-            '${openingText(ticket.opening, nowUs: services.nowUs())}',
+            ticket.title.isEmpty ? when : '${ticket.placeName} · $when',
             style: AppText.body.copyWith(color: colors.textDim),
           ),
           const SizedBox(height: 16),

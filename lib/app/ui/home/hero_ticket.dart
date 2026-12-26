@@ -87,7 +87,8 @@ class _HeroTicketState extends State<HeroTicket> {
               const SizedBox(width: 9),
               Expanded(
                 child: Text(
-                  ticket.placeName,
+                  // 이름을 적지 않은 티켓은 아래 제목이 곧 예매처입니다.
+                  ticket.title.isEmpty ? '' : ticket.placeName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppText.label.copyWith(color: colors.text),
