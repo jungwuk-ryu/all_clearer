@@ -57,6 +57,30 @@ class ClockState extends ChangeNotifier {
         : result.clock;
   }
 
+  /// [clock]이 누구의 시계인지. 화면이 "서버 시각"이라고 적어도 되는지 여기서 정합니다.
+  ClockOwner get owner {
+    if (source is DeviceSource) return ClockOwner.device;
+    final result = effective;
+    if (result == null || result.verdict == ClockVerdict.deviceOnly) {
+      return _service._standard == null
+          ? ClockOwner.device
+          : ClockOwner.standard;
+    }
+    if (_basis == ClockBasis.server && result.serverClock != null) {
+      return ClockOwner.server;
+    }
+    if (_basis == ClockBasis.standard && result.standard != null) {
+      return ClockOwner.standard;
+    }
+    return switch (result.verdict) {
+      ClockVerdict.matched ||
+      ClockVerdict.skewed ||
+      ClockVerdict.unverified =>
+        ClockOwner.server,
+      _ => ClockOwner.standard,
+    };
+  }
+
   /// 이 시계는 아직 재지 않아서 표준시로 대신하고 있는지.
   bool get borrowsStandard => effective == null && _service._standard != null;
 

@@ -172,6 +172,9 @@ class SyncResult {
 /// 어느 시계를 기준으로 삼을지. 보통은 [auto]로 충분합니다.
 enum ClockBasis { auto, server, standard }
 
+/// 지금 세고 있는 시계가 누구의 것인지.
+enum ClockOwner { server, standard, device }
+
 /// 서버의 `Date`와 표준시를 견주어 어느 시계를 믿을지 정합니다.
 ///
 /// 실제 예매처들을 재 보면 대부분 표준시와 몇 ms 안에서 일치합니다. 문제는

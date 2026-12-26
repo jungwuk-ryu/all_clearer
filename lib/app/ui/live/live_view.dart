@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../core/time/sync_types.dart';
 import '../../core/timing/countdown_text.dart';
 import '../../data/settings.dart';
 import '../../data/ticket.dart';
@@ -226,7 +227,14 @@ class _LiveViewState extends State<LiveView>
       crossAxisAlignment: CrossAxisAlignment.baseline,
       textBaseline: TextBaseline.alphabetic,
       children: [
-        Text(remaining ? '서버 시각' : '남은 시간',
+        Text(
+            remaining
+                ? switch (session.state.owner) {
+                    ClockOwner.server => '서버 시각',
+                    ClockOwner.standard => '표준시',
+                    ClockOwner.device => '기기 시각',
+                  }
+                : '남은 시간',
             style: AppText.caption.copyWith(color: colors.textFaint)),
         const SizedBox(width: 8),
         TickingText(

@@ -145,6 +145,42 @@ void main() {
     expect(service.stateOf(site).isMeasuring, isFalse);
   });
 
+  test('지금 누구의 시계로 세는지 그대로 말한다', () async {
+    final state = service.stateOf(site);
+    expect(state.owner, ClockOwner.device, reason: '아무것도 모를 때');
+    await service.standard();
+    expect(state.owner, ClockOwner.standard, reason: '서버는 아직 재기 전');
+    await state.sync();
+    expect(state.owner, ClockOwner.server);
+    state.basis = ClockBasis.standard;
+    expect(state.owner, ClockOwner.standard);
+    state.basis = ClockBasis.server;
+    expect(state.owner, ClockOwner.server);
+
+    // 서버의 표시가 늦게 바뀌는 곳에서는 표준시로 셉니다.
+    backend.serverAheadUs = -400000;
+    state.basis = ClockBasis.auto;
+    await state.sync(force: true);
+    expect(state.result!.verdict, ClockVerdict.lagging);
+    expect(state.owner, ClockOwner.standard);
+
+    expect(service.stateOf(const DeviceSource()).owner, ClockOwner.device);
+    final standard = service.stateOf(const StandardSource());
+    await standard.sync();
+    expect(standard.owner, ClockOwner.standard);
+
+    // 표준시도 구하지 못했다가 나중에 구하면 이름도 함께 바뀝니다.
+    backend.online = false;
+    final alone = ClockService(backend: backend, clock: clock);
+    final lonely = alone.stateOf(site);
+    await lonely.sync();
+    expect(lonely.owner, ClockOwner.device);
+    backend.online = true;
+    await alone.standard();
+    expect(lonely.owner, ClockOwner.standard);
+    expect(lonely.clock.offsetUs, offset);
+  });
+
   test('시계를 고정하면 자동 판정보다 앞선다', () async {
     backend.serverAheadUs = 3000000;
     final state = service.stateOf(site);
