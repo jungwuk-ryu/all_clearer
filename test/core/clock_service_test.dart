@@ -17,12 +17,11 @@ class _Backend extends FakeBackend {
   Completer<void>? gate;
   SamplingPlan? plan;
   int standardCalls = 0;
-  bool online = true;
 
   @override
   Future<StandardMeasurement?> measureStandard() async {
     standardCalls++;
-    return online ? super.measureStandard() : null;
+    return super.measureStandard();
   }
 
   @override
@@ -113,6 +112,24 @@ void main() {
       ..online = true
       ..error = null;
     expect((await alone.sync(site)).verdict, isNot(ClockVerdict.deviceOnly));
+  });
+
+  test('기기 시계로 셀 때는 그 시계가 고쳐지면 바로 따라간다', () async {
+    backend.online = false;
+    final alone = ClockService(
+      backend: backend,
+      clock: clock,
+      wallUs: () => clock.us + offset + backend.deviceAheadUs,
+    );
+    final state = alone.stateOf(site);
+    await state.sync();
+    expect(state.result!.verdict, ClockVerdict.deviceOnly);
+    expect(state.nowUs(), clock.us + offset + backend.deviceAheadUs);
+
+    // 자동 시간 설정이 폰의 시계를 바로잡습니다.
+    backend.deviceAheadUs = 0;
+    expect(state.nowUs(), clock.us + offset);
+    expect(state.nowUs(), alone.standardNowUs());
   });
 
   test('뜻밖의 오류는 알리되 시계는 멈추지 않는다', () async {

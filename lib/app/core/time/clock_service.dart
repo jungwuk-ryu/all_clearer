@@ -46,7 +46,16 @@ class ClockState extends ChangeNotifier {
 
   /// 지금 쓸 수 있는 가장 좋은 시계. 아직 재지 못했으면 표준시, 그것도 없으면 기기
   /// 시계입니다.
-  ClockFix get clock => effective?.clock ?? _service.bestGuess();
+  ///
+  /// 기기 시계는 찍어 두지 않고 그때그때 읽습니다. 세는 동안 자동 시간 설정이 고쳐 놓을
+  /// 수 있습니다.
+  ClockFix get clock {
+    if (source is DeviceSource) return _service.deviceClock();
+    final result = effective;
+    return result == null || result.verdict == ClockVerdict.deviceOnly
+        ? _service.bestGuess()
+        : result.clock;
+  }
 
   /// 이 시계는 아직 재지 않아서 표준시로 대신하고 있는지.
   bool get borrowsStandard => effective == null && _service._standard != null;

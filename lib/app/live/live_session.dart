@@ -222,9 +222,13 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
     _aim();
   }
 
+  /// 신호를 예약할 때 쓴 시계.
+  int _armedOffsetUs = 0;
+
   /// 지금까지 알게 된 것을 신호와 작은 창에 반영합니다.
   void _apply() {
     _golden = services.goldenFor(_ticket);
+    _armedOffsetUs = clock.offsetUs;
     if (!services.spotlight.has(this)) return;
     final settings = services.store.settings;
     if (beatLeftUs(services.clock.nowUs()) > -1000000) {
@@ -274,6 +278,9 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
       _frozen = state.clock;
       _apply();
     }
+    // 기기 시계로 세는 동안에는 그 시계가 언제든 고쳐질 수 있습니다. 재어 둔 시계는
+    // 바뀔 때마다 알려 주지만, 기기 시계는 직접 살펴야 합니다.
+    if ((clock.offsetUs - _armedOffsetUs).abs() > 3000) _apply();
     final repeats = _ticket.opening.repeats && !rehearsal;
     if (repeats && left < -_repeatAfterUs) {
       _retarget();

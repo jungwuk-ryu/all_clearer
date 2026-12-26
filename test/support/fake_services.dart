@@ -146,14 +146,22 @@ class FakeBackend implements SyncBackend {
   int siteCalls = 0;
   SyncFailure? failure;
 
+  /// 인터넷이 되는지. 끊기면 표준시도 구하지 못합니다.
+  bool online = true;
+
+  /// 기기 시계가 표준시와 어긋난 정도. 조금 늦습니다.
+  int deviceAheadUs = -128000;
+
   @override
-  Future<StandardMeasurement?> measureStandard() async => StandardMeasurement(
-        clock: ClockFix(
-            offsetUs: offsetUs, errorUs: 2600, measuredAtUs: clock.nowUs()),
-        via: StandardVia.ntp,
-        servers: 4,
-        agreed: 4,
-      );
+  Future<StandardMeasurement?> measureStandard() async => !online
+      ? null
+      : StandardMeasurement(
+          clock: ClockFix(
+              offsetUs: offsetUs, errorUs: 2600, measuredAtUs: clock.nowUs()),
+          via: StandardVia.ntp,
+          servers: 4,
+          agreed: 4,
+        );
 
   @override
   Future<SiteMeasurement> measureSite(
@@ -162,6 +170,7 @@ class FakeBackend implements SyncBackend {
     void Function(SyncProgress progress)? onProgress,
   }) async {
     siteCalls++;
+    if (!online) throw const SyncException(SyncFailure.offline);
     if (failure case final reason?) throw SyncException(reason);
     onProgress?.call(
         SyncProgress(requests: 3, errorUs: 61000, rttUs: rttUs));
@@ -217,20 +226,20 @@ class FakeWorld {
     DateTime? now,
     PipOutput? pip,
     Settings settings = const Settings(onboarded: true),
+    bool online = true,
   }) async {
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
     SharedPreferences.setMockInitialValues({});
     final clock = ManualClock(5000000000);
     final at = (now ?? kst(2027, 1, 5, 19, 42)).microsecondsSinceEpoch;
-    final backend = FakeBackend(clock, at - clock.us);
+    final backend = FakeBackend(clock, at - clock.us)..online = online;
     final store = await AppStore.open();
     store.settings = settings;
     final clocks = ClockService(
       backend: backend,
       clock: clock,
-      // 기기 시계는 표준시보다 조금 늦습니다.
-      wallUs: () => clock.us + backend.offsetUs - 128000,
+      wallUs: () => clock.us + backend.offsetUs + backend.deviceAheadUs,
     );
     await clocks.standard();
     final awake = _Awake();

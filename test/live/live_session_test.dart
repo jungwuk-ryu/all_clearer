@@ -1,3 +1,4 @@
+import 'package:allclearer/app/core/time/sync_types.dart';
 import 'package:allclearer/app/core/time/time_source.dart';
 import 'package:allclearer/app/core/timing/kst.dart';
 import 'package:allclearer/app/core/timing/opening.dart';
@@ -42,10 +43,11 @@ void main() {
   }
 
   void test(String name, Future<void> Function() body,
-          {Settings settings = const Settings(onboarded: true)}) =>
+          {Settings settings = const Settings(onboarded: true),
+          bool online = true}) =>
       testWidgets(name, (t) async {
         tester = t;
-        world = await FakeWorld.create(settings: settings);
+        world = await FakeWorld.create(settings: settings, online: online);
         await body();
         for (final session in sessions) {
           session.dispose();
@@ -152,6 +154,29 @@ void main() {
     final last = world.sound.cues.last;
     expect(last.atUs, session.beatAtUs);
   });
+
+  test('기기 시계로 세다가 그 시계가 고쳐지면 모두 함께 옮긴다', () async {
+    final session = open(concertTicket(tonight));
+    await run(const Duration(seconds: 1));
+    expect(session.state.result!.verdict, ClockVerdict.deviceOnly);
+    final before = session.beatAtUs;
+    expect(world.pip.scene!.beatAtUs, before);
+
+    // 3초 늦던 폰의 시계를 자동 시간 설정이 바로잡습니다.
+    world.backend.deviceAheadUs += 3000000;
+    await run(const Duration(milliseconds: 400));
+    expect(session.beatAtUs, before - 3000000);
+    expect(world.pip.scene!.beatAtUs, session.beatAtUs);
+    await jumpTo(session, 11500000);
+    final beat = session.beatAtUs;
+    expect(world.sound.cues.last.atUs, beat);
+
+    // 마지막 12초에는 이것도 그대로 둡니다.
+    world.backend.deviceAheadUs += 1000000;
+    await run(const Duration(seconds: 1));
+    expect(session.beatAtUs, beat);
+    expect(world.sound.cues.last.atUs, beat);
+  }, online: false);
 
   test('되풀이되는 시계는 다음 차례로 넘어간다', () async {
     final session = open(const Ticket(
