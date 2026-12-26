@@ -28,12 +28,10 @@ float roundedBox(vec2 p, vec2 b, float r) {
   return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
 }
 
+// OpenGL에서도 뒤집지 않습니다. Flutter 3.47부터는 엔진이 뒤 화면을 위에서 아래로
+// 담아 주므로, 문서에 적힌 대로 뒤집으면 엉뚱한 곳이 비칩니다.
 vec3 look(vec2 at) {
-  vec2 uv = clamp(at / uSize, vec2(0.0), vec2(1.0));
-#ifdef IMPELLER_TARGET_OPENGLES
-  uv.y = 1.0 - uv.y;
-#endif
-  return texture(uBackdrop, uv).rgb;
+  return texture(uBackdrop, clamp(at / uSize, vec2(0.0), vec2(1.0))).rgb;
 }
 
 void main() {
