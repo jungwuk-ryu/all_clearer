@@ -20,7 +20,7 @@ enum LivePhase {
   /// 1분 안쪽.
   near,
 
-  /// 마지막 10초. 박자를 탑니다.
+  /// 마지막 10초와 그 조금 전. 숫자와 해만 남기고 박자를 탑니다.
   count,
 
   /// 방금 열림.
@@ -76,6 +76,10 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
   final Set<int> _resynced = {};
 
   static const _freezeUs = 12000000;
+
+  /// 숫자는 해가 튈 자리를 내주느라 12초부터 움직입니다. 다른 것은 그 전에 비켜야
+  /// 겹치지 않습니다.
+  static const _countUs = 12500000;
   static const _hourUs = 3600000000;
   static const _openForUs = 2600000;
 
@@ -103,7 +107,7 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
   LivePhase phaseAt(int monoUs) {
     final left = beatLeftUs(monoUs);
     if (left > 60000000) return LivePhase.far;
-    if (left > 10000000) return LivePhase.near;
+    if (left > _countUs) return LivePhase.near;
     if (left > 0) return LivePhase.count;
     if (left > -_openForUs) return LivePhase.open;
     return LivePhase.after;
@@ -259,7 +263,7 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
 
   /// 장면이 바뀌는 순간이 다음 똑딱임보다 먼저 오면 그 순간에 딱 맞춰 깨어납니다.
   void _wakeAtBoundary(int left) {
-    for (final edge in const [60000000, 10000000, 0, -_openForUs]) {
+    for (final edge in const [60000000, _countUs, 0, -_openForUs]) {
       final wait = left - edge;
       if (wait < 0 || wait > _tickEvery.inMicroseconds) continue;
       _alarm?.cancel();

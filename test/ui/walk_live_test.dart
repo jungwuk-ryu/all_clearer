@@ -2,10 +2,17 @@ import 'package:allclearer/app/core/time/time_source.dart';
 import 'package:allclearer/app/core/timing/golden_timing.dart';
 import 'package:allclearer/app/core/timing/opening.dart';
 import 'package:allclearer/app/ui/live/live_panel.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/samples.dart';
 import '../support/stage.dart';
+
+/// 그 글자가 실제로 보이는 정도.
+double opacityOf(WidgetTester tester, Finder finder) => tester
+    .widgetList<FadeTransition>(
+        find.ancestor(of: finder, matching: find.byType(FadeTransition)))
+    .fold(1, (value, fade) => value * fade.opacity.value);
 
 void main() {
   testWidgets('카운트다운', (tester) async {
@@ -30,6 +37,13 @@ void main() {
     await stage.tapLabel('더 보기');
     await stage.shoot('34-options');
     await stage.tapLabel('닫기');
+    // 숫자가 해의 자리를 비켜 움직이기 시작할 때는 다른 것이 모두 사라져 있어야 합니다.
+    await stage.runUntil(openAt - 11900000);
+    for (final text in ['서버 시각', '골든 타이밍', '예매 페이지 열기']) {
+      expect(opacityOf(tester, find.text(text)), 0, reason: text);
+    }
+    await stage.runUntil(openAt - 11000000);
+    await stage.shoot('35-live-count-11');
     await stage.runUntil(openAt - 6000000 + 330000);
     await stage.shoot('35-live-count-6');
     expect(findWords('켜지는 순간 누르세요'), findsOneWidget);

@@ -104,8 +104,8 @@ void main() {
     });
     await jumpTo(session, minute + 400000);
     await run(const Duration(milliseconds: 500));
-    await jumpTo(session, 10300000);
-    await run(const Duration(seconds: 14));
+    await jumpTo(session, 12800000);
+    await run(const Duration(milliseconds: 16500));
     expect(seen, [
       LivePhase.far,
       LivePhase.near,
