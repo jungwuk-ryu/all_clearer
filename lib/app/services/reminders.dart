@@ -82,6 +82,7 @@ class Reminders {
   }
 
   Timer? _pending;
+  int _turn = 0;
 
   /// 티켓이 바뀔 때마다 전부 지우고 다시 겁니다. 잇따라 바뀌면 한 번만 합니다.
   void sync(List<Ticket> tickets) {
@@ -91,12 +92,16 @@ class Reminders {
   }
 
   Future<void> _sync(List<Ticket> tickets) async {
+    // 거는 동안 티켓이 또 바뀌면 새로 시작한 쪽에 맡깁니다. 그대로 두면 지운 티켓의
+    // 알림이 섞여 남습니다.
+    final turn = ++_turn;
     try {
       await _plugin.cancelAllPendingNotifications();
       final now = DateTime.now().microsecondsSinceEpoch;
       final exact = await _android?.canScheduleExactNotifications() ?? true;
       final plans = planReminders(tickets, nowUs: now);
       for (final (index, plan) in plans.indexed) {
+        if (turn != _turn) return;
         // 안드로이드 알림은 남은 시간을 직접 셉니다. 제목이 낡지 않도록 이름을 적습니다.
         final live = plan.counts && _android != null;
         await _plugin.zonedSchedule(
