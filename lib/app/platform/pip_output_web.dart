@@ -321,8 +321,8 @@ class WebPip implements PipOutput {
     // 해가 튀는 동안에는 지나갈 자리를 비워 둡니다.
     final make = ((12000000 - beat) / 1000000).clamp(0.0, 1.0);
     final ease = beat <= 0 ? 0.0 : make * make * (3 - 2 * make);
-    final top = h * (.10 - .04 * ease);
-    final bottom = h * .72 + (line - h * .24 - h * .72) * ease;
+    final top = h * (.10 - .01 * ease);
+    final bottom = h * .72 + (line - h * .225 - h * .72) * ease;
     final weight =
         counting ? math.min(1000, view.weight + 90 * pulse) : view.weight;
     context

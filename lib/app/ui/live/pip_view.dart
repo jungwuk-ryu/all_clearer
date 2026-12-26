@@ -53,8 +53,8 @@ class _PipViewState extends State<PipView>
                 flash: widget.session.services.store.settings.flash,
                 geometry: StageGeometry(
                   digits: Rect.fromLTRB(w * .06, h * .10, w * .94, h * .74),
-                  counting: Rect.fromLTRB(
-                      w * .06, h * .04, w * .94, lineY - bounce - r * 2),
+                  counting:
+                      Rect.fromLTRB(w * .06, h * .09, w * .94, h * .575),
                   lineY: lineY,
                   sunX: w / 2,
                   sunRadius: r,

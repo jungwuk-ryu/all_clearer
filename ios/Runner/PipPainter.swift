@@ -221,8 +221,8 @@ final class PipPainter {
     // 해가 튀는 동안에는 지나갈 자리를 비워 둡니다.
     let make = min(max(CGFloat(12_000_000 - beat) / 1_000_000, 0), 1)
     let ease = beat <= 0 ? 0 : make * make * (3 - 2 * make)
-    let top = h * (0.10 - 0.04 * ease)
-    let bottom = h * 0.72 + (line - h * 0.24 - h * 0.72) * ease
+    let top = h * (0.10 - 0.01 * ease)
+    let bottom = h * 0.72 + (line - h * 0.225 - h * 0.72) * ease
     let size = min((bottom - top) / outline.height, w * 0.88 / outline.width)
       * (1 + 0.045 * pulse)
 
