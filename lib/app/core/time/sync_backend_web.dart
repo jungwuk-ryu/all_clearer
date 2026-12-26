@@ -36,22 +36,37 @@ class WebSyncBackend implements SyncBackend {
         queryParameters: {..._endpoint.queryParameters, ...query, 'v': '2'},
       );
 
-  Future<_Reply> _get(Map<String, String> query) async {
+  /// 중계 함수는 한 줄에 하나씩 JSON을 보냅니다. 재는 동안의 상황이 먼저 오고
+  /// ([onProgress]), 마지막 줄이 결과입니다.
+  Future<_Reply> _get(
+    Map<String, String> query, {
+    void Function(Map<String, dynamic> progress)? onProgress,
+  }) async {
     try {
       final sent = _clock.nowUs();
-      final response = await _client.get(_call(query)).timeout(_timeout);
+      final response =
+          await _client.send(http.Request('GET', _call(query))).timeout(_timeout);
       final received = _clock.nowUs();
-      if (response.statusCode == 404) {
-        throw const SyncException(SyncFailure.noDate);
-      }
       if (response.statusCode != 200) {
-        throw SyncException(SyncFailure.other, 'HTTP ${response.statusCode}');
+        throw await _failureOf(response);
       }
-      final body = jsonDecode(response.body);
-      if (body is! Map<String, dynamic>) {
-        throw const SyncException(SyncFailure.other, 'bad body');
+      Map<String, dynamic>? last;
+      final lines = response.stream
+          .transform(utf8.decoder)
+          .transform(const LineSplitter())
+          .timeout(_timeout);
+      await for (final line in lines) {
+        if (line.trim().isEmpty) continue;
+        if (last != null) onProgress?.call(last);
+        last = jsonDecode(line) as Map<String, dynamic>;
       }
-      return _Reply(body, sent, received);
+      if (last == null) {
+        throw const SyncException(SyncFailure.other, 'empty');
+      }
+      if (last['error'] case final String reason) {
+        throw SyncException(_reasons[reason] ?? SyncFailure.other, reason);
+      }
+      return _Reply(last, sent, received);
     } on SyncException {
       rethrow;
     } on TimeoutException {
@@ -60,7 +75,30 @@ class WebSyncBackend implements SyncBackend {
       throw SyncException(SyncFailure.offline, e.message);
     } on FormatException catch (e) {
       throw SyncException(SyncFailure.other, e.message);
+    } on TypeError {
+      throw const SyncException(SyncFailure.other, 'bad body');
     }
+  }
+
+  static const _reasons = {
+    'noDate': SyncFailure.noDate,
+    'staleDate': SyncFailure.staleDate,
+    'timeout': SyncFailure.timeout,
+    'offline': SyncFailure.offline,
+  };
+
+  Future<SyncException> _failureOf(http.StreamedResponse response) async {
+    final status = response.statusCode;
+    try {
+      final body = jsonDecode(await response.stream.bytesToString());
+      if (body case {'error': final String reason}) {
+        return SyncException(_reasons[reason] ?? SyncFailure.other, reason);
+      }
+    } on FormatException {
+      // 1.x 중계 함수는 실패한 이유를 글로 적습니다.
+    }
+    return SyncException(
+        status == 404 ? SyncFailure.noDate : SyncFailure.other, 'HTTP $status');
   }
 
   @override
@@ -69,14 +107,22 @@ class WebSyncBackend implements SyncBackend {
     SamplingPlan plan = const SamplingPlan(),
     void Function(SyncProgress progress)? onProgress,
   }) async {
-    final reply = await _get({'url': '${site.uri}'});
+    int us(Object? ms) => ((ms as num? ?? 0) * 1000).round();
+    final reply = await _get(
+      {'url': '${site.uri}'},
+      onProgress: (p) => onProgress?.call(SyncProgress(
+        requests: (p['requests'] as num?)?.toInt() ?? 0,
+        errorUs: us(p['errorMs']),
+        rttUs: us(p['rttMs']),
+      )),
+    );
     final readings = reply.body['readings'];
     if (readings is! List || readings.isEmpty) {
-      // 예전 버전의 중계 함수: Date 문자열만 돌려주므로 같은 알고리즘을 여기서 돌립니다.
+      // 아직 새로 배포하지 않은 1.x 중계 함수는 Date 문자열만 돌려줍니다. 정밀도는
+      // 떨어지지만 같은 알고리즘을 여기서 돌립니다.
       return _measureThroughLegacyRelay(site, plan, onProgress);
     }
     final relay = await _relayClock();
-    int us(Object? ms) => ((ms as num? ?? 0) * 1000).round();
     final converted = [
       for (final r in readings.cast<Map<String, dynamic>>())
         ServerReading(
@@ -90,11 +136,6 @@ class WebSyncBackend implements SyncBackend {
       for (final s in reply.body['steps'] as List? ?? const [])
         relay.fix.errorUs + us(s),
     ];
-    onProgress?.call(SyncProgress(
-      requests: converted.fold(0, (sum, r) => sum + r.requests),
-      errorUs: converted.first.errorUs,
-      rttUs: relay.delayUs,
-    ));
     return SiteMeasurement(
       readings: converted,
       measuredAtUs: _clock.nowUs(),
@@ -151,9 +192,7 @@ class WebSyncBackend implements SyncBackend {
 
   /// 중계 함수의 시계(구글이 관리하는 표준시)에 맞춥니다.
   Future<_RelayClock> _relayClock({int samples = 5}) async {
-    final delays = <int>[];
-    int? bestOffset;
-    var bestDelay = 1 << 40;
+    final pings = <({int delay, int offset})>[];
     // 첫 번째는 연결을 여는 데 쓰고 버립니다.
     await _get({'ping': '1'});
     for (var i = 0; i < samples; i++) {
@@ -167,24 +206,24 @@ class WebSyncBackend implements SyncBackend {
       final sentUs = (sent * 1000).round();
       final delay = math.max(
           0, (reply.receivedUs - reply.sentUs) - (sentUs - receivedUs));
-      delays.add(delay);
-      if (delay < bestDelay) {
-        bestDelay = delay;
-        bestOffset =
-            ((receivedUs - reply.sentUs) + (sentUs - reply.receivedUs)) ~/ 2;
-      }
+      pings.add((
+        delay: delay,
+        offset: ((receivedUs - reply.sentUs) + (sentUs - reply.receivedUs)) ~/ 2,
+      ));
     }
-    delays.sort();
-    final median = delays[delays.length ~/ 2];
+    // 가장 빨리 다녀온 것이 길에서 덜 밀렸으므로 가장 정확합니다.
+    pings.sort((a, b) => a.delay.compareTo(b.delay));
+    final best = pings.first;
+    final median = pings[pings.length ~/ 2].delay;
     return _RelayClock(
       ClockFix(
-        offsetUs: bestOffset!,
-        errorUs: bestDelay ~/ 2 + 1000,
+        offsetUs: best.offset,
+        errorUs: best.delay ~/ 2 + 1000,
         measuredAtUs: _clock.nowUs(),
       ),
-      delayUs: bestDelay,
+      delayUs: best.delay,
       medianDelayUs: median,
-      jitterUs: median - delays.first,
+      jitterUs: median - best.delay,
     );
   }
 

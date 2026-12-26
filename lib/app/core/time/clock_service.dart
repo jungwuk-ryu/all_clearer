@@ -121,7 +121,10 @@ class ClockService {
         final fresh = await _backend.measureStandard();
         if (fresh != null) _standard = fresh;
         return fresh ?? _standard;
-      } catch (_) {
+      } catch (error, stack) {
+        if (error is! SyncException) {
+          Zone.current.handleUncaughtError(error, stack);
+        }
         return _standard;
       } finally {
         _standardRunning = null;
@@ -185,6 +188,10 @@ class ClockService {
       return judgeClock(site, measurement, reference);
     } on SyncException catch (e) {
       return _standardResult(site, reference, failure: e.reason);
+    } catch (error, stack) {
+      // 있어서는 안 되는 오류입니다. 알리기는 하되 시계는 표준시로 계속 갑니다.
+      Zone.current.handleUncaughtError(error, stack);
+      return _standardResult(site, reference, failure: SyncFailure.other);
     }
   }
 
