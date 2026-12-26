@@ -36,6 +36,7 @@ void main() {
       nudgeUs: -20000,
       basis: ClockBasis.server,
       done: const {'팝업 차단 풀기'},
+      captcha: true,
     );
     store
       ..saveTicket(ticket)
@@ -50,11 +51,17 @@ void main() {
           memo: 'A구역 3열'))
       ..addDrill(const DrillRecord(drill: Drill.timing, atUs: 1, valueUs: 21000))
       ..settings = store.settings
-          .copyWith(theme: ThemeChoice.dark, soundTheme: SoundTheme.bell);
+          .copyWith(
+              theme: ThemeChoice.dark,
+              soundTheme: SoundTheme.bell,
+              rehearseCaptcha: true);
     await pumpEventQueue();
 
     final again = await AppStore.open();
     expect(jsonEncode(again.tickets), jsonEncode([ticket]));
+    expect(again.tickets.single.checklist, hasLength(5));
+    expect(again.tickets.single.checklist.last, contains('보안문자'));
+    expect(again.tickets.single.doneCount, 1);
     expect(again.recentSites.map((s) => s.host),
         ['ticket.melon.com', 'ticket.yes24.com']);
     expect(again.stubs.single.memo, 'A구역 3열');

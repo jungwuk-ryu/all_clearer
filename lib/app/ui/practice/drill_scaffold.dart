@@ -400,6 +400,7 @@ class DrillIntro extends StatelessWidget {
     required this.headline,
     required this.detail,
     required this.onStart,
+    this.option,
     this.lift = 0,
     this.startLabel = '시작하기',
   });
@@ -409,16 +410,24 @@ class DrillIntro extends StatelessWidget {
   final String headline;
   final String detail;
   final VoidCallback onStart;
+
+  /// 시작하기 전에 고를 것. 버튼 위에 놓습니다.
+  final Widget? option;
   final String startLabel;
 
-  static DrillGeometry geometryOf(BuildContext context) =>
-      DrillGeometry.of(context, .46);
+  /// 고를 것이 하나 더 있으면([option]) 작은 휴대폰에서는 선을 올립니다. 선 아래에 글과
+  /// 고를 것과 버튼이 모두 들어갈 자리를 남깁니다.
+  static DrillGeometry geometryOf(BuildContext context, {bool option = false}) {
+    final under = 390 / MediaQuery.sizeOf(context).height;
+    return DrillGeometry.of(
+        context, option ? (1 - under).clamp(.36, .46).toDouble() : .46);
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     return DrillPage(
-      geometry: geometryOf(context),
+      geometry: geometryOf(context, option: option != null),
       scene: art,
       lift: lift,
       words: [
@@ -431,6 +440,7 @@ class DrillIntro extends StatelessWidget {
             style: AppText.body.copyWith(color: colors.textDim)),
       ],
       actions: [
+        ?option,
         AppButton(startLabel, kind: ButtonKind.bright, onTap: onStart),
       ],
     );

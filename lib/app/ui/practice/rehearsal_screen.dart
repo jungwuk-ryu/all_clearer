@@ -14,9 +14,11 @@ import '../design/app_icons.dart';
 import '../design/tokens.dart';
 import '../live/live_horizon.dart';
 import '../routes.dart';
+import '../widgets/controls.dart';
 import '../widgets/digits.dart';
 import '../widgets/frame_clock.dart';
 import '../widgets/stage.dart';
+import '../widgets/surfaces.dart';
 import 'captcha.dart';
 import 'drill_scaffold.dart';
 import 'seat_map.dart';
@@ -50,6 +52,15 @@ class _RehearsalScreenState extends State<RehearsalScreen>
   int _early = 0;
   String _seat = '';
 
+  /// 보안문자를 끼워 넣을지. 예매처가 공연마다 따로 켜는 단계라 기본은 끕니다. 보안문자가
+  /// 나오는 티켓을 쥐고 있으면 켜 둡니다.
+  late bool _captcha = _services.store.settings.rehearseCaptcha ||
+      _services.store.tickets.any((t) => t.captcha);
+
+  /// 누른 다음에 지나는 단계들.
+  List<_Part> get _path =>
+      [_Part.queue, if (_captcha) _Part.captcha, _Part.seat];
+
   /// 오픈한 순간의 단조 시각.
   int _openAt = 0;
   int _partAt = 0;
@@ -65,6 +76,12 @@ class _RehearsalScreenState extends State<RehearsalScreen>
     _horizon?.dispose();
     _session?.dispose();
     super.dispose();
+  }
+
+  void _setCaptcha(bool on) {
+    setState(() => _captcha = on);
+    final store = _services.store;
+    store.settings = store.settings.copyWith(rehearseCaptcha: on);
   }
 
   void _start() {
@@ -112,16 +129,17 @@ class _RehearsalScreenState extends State<RehearsalScreen>
       session.dispose();
     });
     _timer = Timer(Duration(microseconds: _queue.waitUs), () {
-      if (mounted) _next(_Part.queue, _Part.captcha);
+      if (mounted) _next(_Part.queue);
     });
   }
 
-  void _next(_Part finished, _Part next) {
+  void _next(_Part finished) {
     final now = _services.clock.nowUs();
     _times[finished] = now - _partAt;
     _partAt = now;
-    setState(() => _part = next);
-    if (next != _Part.done) return;
+    final left = _path.skipWhile((p) => p != finished).skip(1);
+    setState(() => _part = left.firstOrNull ?? _Part.done);
+    if (_part != _Part.done) return;
     _services.store.addDrill(DrillRecord(
       drill: Drill.rehearsal,
       atUs: DateTime.now().microsecondsSinceEpoch,
@@ -139,7 +157,7 @@ class _RehearsalScreenState extends State<RehearsalScreen>
         },
         horizon: _horizon,
         line: switch (_part) {
-          _Part.intro => DrillIntro.geometryOf(context).line,
+          _Part.intro => DrillIntro.geometryOf(context, option: true).line,
           _Part.count => _CountPage.geometryOf(context).line,
           _Part.done => DrillResult.geometryOf(context).line,
           _ => null,
@@ -147,10 +165,22 @@ class _RehearsalScreenState extends State<RehearsalScreen>
         page: switch (_part) {
           _Part.intro => DrillIntro(
               lift: 40,
-              art: const _PathArt(),
+              art: _PathArt(captcha: _captcha),
               headline: '처음부터 끝까지\n한 번에',
-              detail: '카운트다운, 대기열, 보안문자, 좌석까지. 오픈한 순간부터 '
-                  '자리를 확정할 때까지 몇 초가 걸리는지 재 드려요.',
+              detail: '오픈한 순간부터 자리를 확정할 때까지\n몇 초가 걸리는지 재 드려요.',
+              option: RowGroup(
+                children: [
+                  ListRow(
+                    title: '보안문자 넣기',
+                    subtitle: '‘안심예매’나 ‘자동예매방지’가 적힌 공연이라면',
+                    trailing: AppSwitch(
+                      label: '보안문자 넣기',
+                      value: _captcha,
+                      onChanged: _setCaptcha,
+                    ),
+                  ),
+                ],
+              ),
               startLabel: '13초 뒤 오픈',
               onStart: _start,
             ),
@@ -167,34 +197,40 @@ class _RehearsalScreenState extends State<RehearsalScreen>
         sky: const StageSign(),
         child: switch (_part) {
           _Part.queue => _QueueView(queue: _queue),
-          _Part.captcha => CaptchaRound(
-              onSolved: (_) => _next(_Part.captcha, _Part.seat)),
+          _Part.captcha =>
+            CaptchaRound(onSolved: (_) => _next(_Part.captcha)),
           _Part.seat => SeatPad(onSecured: (_, seat) {
               _seat = seat;
-              _next(_Part.seat, _Part.done);
+              _next(_Part.seat);
             }),
           _ => null,
         },
       );
 
   Widget _result() {
-    final slowest = [_Part.queue, _Part.captcha, _Part.seat]
-        .reduce((a, b) => _times[a]! >= _times[b]! ? a : b);
+    final slowest = _path.reduce((a, b) => _times[a]! >= _times[b]! ? a : b);
     return DrillResult(
       caption: '오픈부터 $_seat 확정까지',
       value: '${(_total / 1e6).toStringAsFixed(1)}초',
       headline: '모의 대기 순번 ${thousands(_queue.rank)}번',
       detail: switch (slowest) {
-        _Part.queue => '대기열에서 가장 오래 걸렸어요. 누르는 순간이 빠를수록 크게 줄어요.',
-        _Part.captcha => '보안문자에서 가장 오래 걸렸어요. 따로 연습하면 금방 줄어요.',
-        _ => '좌석에서 가장 오래 걸렸어요. 눈에 띈 자리를 바로 확정해 보세요.',
+        _Part.queue => '대기열에서 가장 오래 걸렸어요.\n누르는 순간이 빠를수록 크게 줄어요.',
+        _Part.captcha => '보안문자에서 가장 오래 걸렸어요.\n따로 연습하면 금방 줄어요.',
+        _ => '좌석에서 가장 오래 걸렸어요.\n눈에 띈 자리를 바로 확정해 보세요.',
       },
       extra: _Breakdown(
         parts: [
-          ('누르기', _times[_Part.count]!, Beam.colors[0]),
-          ('대기열', _times[_Part.queue]!, Beam.colors[1]),
-          ('보안문자', _times[_Part.captcha]!, Beam.colors[2]),
-          ('좌석', _times[_Part.seat]!, Beam.colors[3]),
+          for (final (i, part) in [_Part.count, ..._path].indexed)
+            (
+              switch (part) {
+                _Part.count => '누르기',
+                _Part.queue => '대기열',
+                _Part.captcha => '보안문자',
+                _ => '좌석',
+              },
+              _times[part]!,
+              Beam.colors[i],
+            ),
         ],
       ),
       onAgain: _start,
@@ -494,38 +530,57 @@ class _Breakdown extends StatelessWidget {
   }
 }
 
+/// 지나갈 단계들. 보안문자를 켜면 대기열과 좌석 사이가 벌어지며 끼어듭니다.
 class _PathArt extends StatelessWidget {
-  const _PathArt();
+  const _PathArt({required this.captcha});
+
+  final bool captcha;
+
+  static Widget _step(IconData icon, Color color) => Container(
+        width: 54,
+        height: 54,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: color.withValues(alpha: .22),
+        ),
+        child: Icon(icon, size: 25, color: color),
+      );
 
   @override
   Widget build(BuildContext context) {
-    const icons = [
-      AppIcons.countdown,
-      AppIcons.queue,
-      AppIcons.puzzle,
-      AppIcons.seat,
-    ];
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final (i, icon) in icons.indexed) ...[
-          if (i > 0)
-            Container(
-              width: 18,
-              height: 2,
-              color: const Color(0x33FFFFFF),
+    const link =
+        SizedBox(width: 18, height: 2, child: ColoredBox(color: Color(0x33FFFFFF)));
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: captcha ? 1 : 0),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : Motion.normal,
+      curve: Motion.ease,
+      builder: (context, open, _) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _step(AppIcons.countdown, Beam.colors[0]),
+          link,
+          _step(AppIcons.queue, Beam.colors[1]),
+          link,
+          if (open > 0)
+            ClipRect(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                widthFactor: open,
+                child: Opacity(
+                  opacity: open,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [_step(AppIcons.puzzle, Beam.colors[2]), link],
+                  ),
+                ),
+              ),
             ),
-          Container(
-            width: 54,
-            height: 54,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: Beam.colors[i].withValues(alpha: .22),
-            ),
-            child: Icon(icon, size: 25, color: Beam.colors[i]),
-          ),
+          _step(AppIcons.seat,
+              Color.lerp(Beam.colors[2], Beam.colors[3], open)!),
         ],
-      ],
+      ),
     );
   }
 }

@@ -106,6 +106,7 @@ class _TicketEditorState extends State<TicketEditor> {
 
   List<NoticeOpening> _found = const [];
   bool _guessed = false;
+  bool _captcha = false;
   bool _typing = false;
 
   bool get _isNew => widget.ticket == null;
@@ -121,6 +122,7 @@ class _TicketEditorState extends State<TicketEditor> {
       _category = ticket.category;
       _url = ticket.url;
       _reminders = ticket.reminders;
+      _captcha = ticket.captcha;
       switch (ticket.opening) {
         case final OnceOpening o:
           _setInstant(instantOf(o.atUs));
@@ -196,6 +198,7 @@ class _TicketEditorState extends State<TicketEditor> {
     }
     _category = notice.category ?? _category;
     if (notice.url != null) _url = '${notice.url}';
+    _captcha = notice.captcha;
     _found = notice.openings.take(4).toList();
     if (_found.isNotEmpty) _choose(_found.first);
     _typing = false;
@@ -235,6 +238,7 @@ class _TicketEditorState extends State<TicketEditor> {
       url: _url,
       clearUrl: _url == null || _url!.trim().isEmpty,
       reminders: _reminders,
+      captcha: _captcha,
     );
     services.store.saveTicket(ticket);
     if (source is SiteSource) services.store.touchSite(source);
@@ -375,6 +379,10 @@ class _TicketEditorState extends State<TicketEditor> {
         _ => '예: 콘서트 일반예매',
       };
 
+  Widget _captchaNote(AppColors colors) =>
+      Prose('보안문자가 나오는 예매예요. 준비물에 넣어 둘게요.',
+          style: AppText.caption.copyWith(color: colors.textDim));
+
   Widget _pasteBox(AppColors colors) {
     if (_found.length > 1) {
       return Panel(
@@ -387,6 +395,10 @@ class _TicketEditorState extends State<TicketEditor> {
                 style: AppText.label.copyWith(color: colors.textDim)),
             const SizedBox(height: 10),
             for (final opening in _found) _choice(colors, opening),
+            if (_captcha) ...[
+              const SizedBox(height: 4),
+              _captchaNote(colors),
+            ],
           ],
         ),
       );
@@ -400,8 +412,17 @@ class _TicketEditorState extends State<TicketEditor> {
             Icon(AppIcons.checkCircleFill, size: 20, color: colors.ready),
             const SizedBox(width: 10),
             Expanded(
-              child: Prose('공지에서 찾은 내용으로 채웠어요',
-                  style: AppText.label.copyWith(color: colors.text)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Prose('공지에서 찾은 내용으로 채웠어요',
+                      style: AppText.label.copyWith(color: colors.text)),
+                  if (_captcha) ...[
+                    const SizedBox(height: 2),
+                    _captchaNote(colors),
+                  ],
+                ],
+              ),
             ),
           ],
         ),

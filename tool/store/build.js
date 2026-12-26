@@ -43,7 +43,7 @@ const panels = [
   },
   {
     title: '대기열도 좌석도\n미리 겪어 보고',
-    note: '보안문자부터 좌석 확정까지 진짜처럼 연습해요',
+    note: '대기열부터 좌석 확정까지 진짜처럼 연습해요',
     devices: [phone({ src: shot('store-phone/seat'), status: 'light' })],
   },
   {

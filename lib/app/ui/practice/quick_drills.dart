@@ -87,8 +87,8 @@ class _QuickDrillScreenState extends State<QuickDrillScreen> {
             ),
           ),
           headline: '보안문자를\n빠르고 정확하게',
-          detail: '틀리면 처음부터예요. 서두르기보다 한 번에 맞히는 편이 빨라요. '
-              '다섯 문제를 풀어요.',
+          detail: '‘안심예매’나 ‘자동예매방지’가 적힌 공연에 나와요.\n'
+              '서두르기보다 한 번에 맞히는 편이 빨라요.',
           onStart: _start,
         )
       : DrillIntro(

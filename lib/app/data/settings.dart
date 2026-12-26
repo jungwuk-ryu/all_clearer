@@ -35,6 +35,7 @@ class Settings {
     this.reminders = const {10},
     this.reduceGlass = false,
     this.autoPip = true,
+    this.rehearseCaptcha = false,
     this.onboarded = false,
   });
 
@@ -59,6 +60,9 @@ class Settings {
 
   /// 라이브 중 앱을 벗어나면 자동으로 PiP를 띄울지.
   final bool autoPip;
+
+  /// 리허설에 보안문자를 끼워 넣을지.
+  final bool rehearseCaptcha;
   final bool onboarded;
 
   Settings copyWith({
@@ -73,6 +77,7 @@ class Settings {
     Set<int>? reminders,
     bool? reduceGlass,
     bool? autoPip,
+    bool? rehearseCaptcha,
     bool? onboarded,
   }) =>
       Settings(
@@ -87,6 +92,7 @@ class Settings {
         reminders: reminders ?? this.reminders,
         reduceGlass: reduceGlass ?? this.reduceGlass,
         autoPip: autoPip ?? this.autoPip,
+        rehearseCaptcha: rehearseCaptcha ?? this.rehearseCaptcha,
         onboarded: onboarded ?? this.onboarded,
       );
 
@@ -102,6 +108,7 @@ class Settings {
         'reminders': reminders.toList(),
         'reduceGlass': reduceGlass,
         'autoPip': autoPip,
+        'rehearseCaptcha': rehearseCaptcha,
         'onboarded': onboarded,
       };
 
@@ -125,6 +132,7 @@ class Settings {
       },
       reduceGlass: flag('reduceGlass', d.reduceGlass),
       autoPip: flag('autoPip', d.autoPip),
+      rehearseCaptcha: flag('rehearseCaptcha', d.rehearseCaptcha),
       onboarded: flag('onboarded', d.onboarded),
     );
   }

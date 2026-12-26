@@ -142,6 +142,16 @@ KBO 개막전 예매 일정
     expect(title('뮤지컬 〈겨울 정원〉 1차 티켓오픈 안내'), contains('겨울 정원'));
   });
 
+  test('보안문자가 나오는 공연을 알아본다', () {
+    bool captcha(String line) =>
+        parse('별빛밴드 겨울 콘서트\n티켓 오픈: 1월 8일 오후 8시\n$line').captcha;
+    expect(captcha('본 상품은 자동예매방지(CAPTCHA)가 적용된 상품입니다.'), isTrue);
+    expect(captcha('※ 본 공연은 안심예매 서비스를 적용합니다. 예매에 참고 바랍니다.'), isTrue);
+    expect(captcha('예매 시 보안 문자 입력 단계가 추가됩니다'), isTrue);
+    expect(captcha('장소: 올림픽홀'), isFalse);
+    expect(captcha('본 공연은 안심예매 서비스가 적용되지 않습니다.'), isFalse);
+  });
+
   test('빈 글은 빈 결과', () {
     expect(parse('').isEmpty, isTrue);
     expect(parse('ㅎㅎ').openings, isEmpty);

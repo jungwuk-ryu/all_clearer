@@ -18,6 +18,7 @@ class Ticket {
     this.nudgeUs = 0,
     this.basis = ClockBasis.auto,
     this.done = const {},
+    this.captcha = false,
     this.createdAtUs = 0,
   });
 
@@ -43,6 +44,9 @@ class Ticket {
 
   /// 끝낸 준비물.
   final Set<String> done;
+
+  /// 보안문자가 나온다고 공지에 적힌 오픈인지. 예매처가 공연마다 따로 켭니다.
+  final bool captcha;
   final int createdAtUs;
 
   Site? get site {
@@ -64,7 +68,12 @@ class Ticket {
   }
 
   /// 오픈 전에 확인하면 좋은 것들.
-  List<String> get checklist => switch (category) {
+  List<String> get checklist => [
+        ..._basics,
+        if (captcha) '보안문자 한 번 연습해 두기',
+      ];
+
+  List<String> get _basics => switch (category) {
         TicketCategory.show || TicketCategory.sports => const [
             '로그인과 본인인증 끝내기',
             '결제 수단 미리 등록하기',
@@ -107,6 +116,7 @@ class Ticket {
     int? nudgeUs,
     ClockBasis? basis,
     Set<String>? done,
+    bool? captcha,
   }) =>
       Ticket(
         id: id,
@@ -120,6 +130,7 @@ class Ticket {
         nudgeUs: nudgeUs ?? this.nudgeUs,
         basis: basis ?? this.basis,
         done: done ?? this.done,
+        captcha: captcha ?? this.captcha,
         createdAtUs: createdAtUs,
       );
 
@@ -135,6 +146,7 @@ class Ticket {
         'nudge': nudgeUs,
         'basis': basis.name,
         'done': done.toList(),
+        if (captcha) 'captcha': true,
         'created': createdAtUs,
       };
 
@@ -162,6 +174,7 @@ class Ticket {
       nudgeUs: (json['nudge'] as num?)?.toInt() ?? 0,
       basis: ClockBasis.values.asNameMap()[json['basis']] ?? ClockBasis.auto,
       done: {for (final d in json['done'] as List? ?? const []) d as String},
+      captcha: json['captcha'] as bool? ?? false,
       createdAtUs: (json['created'] as num?)?.toInt() ?? 0,
     );
   }

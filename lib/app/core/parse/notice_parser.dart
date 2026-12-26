@@ -30,6 +30,7 @@ class Notice {
     this.source,
     this.url,
     this.category,
+    this.captcha = false,
   });
 
   final String? title;
@@ -39,6 +40,10 @@ class Notice {
   final SiteSource? source;
   final Uri? url;
   final TicketCategory? category;
+
+  /// 보안문자가 나온다고 적혀 있는지. 예매처마다 "안심예매", "자동예매방지(CAPTCHA)"
+  /// 같은 말로 공연 페이지에 적어 둡니다.
+  final bool captcha;
 
   /// 오픈으로 보이는 시각들. 앞에 있을수록 확실합니다.
   final List<NoticeOpening> openings;
@@ -121,9 +126,15 @@ Notice parseNotice(String raw, {required DateTime now}) {
     source: source,
     url: url,
     category: _findCategory(text) ?? site?.category,
+    captcha: _captcha.hasMatch(text),
     openings: openings.take(6).toList(),
   );
 }
+
+final _captcha = RegExp(
+    r'(보안\s*문자|안심\s*예매|자동\s*예매\s*방지|captcha|캡[차챠])'
+    r'(?![^\n.]{0,20}(미적용|않|없|제외))',
+    caseSensitive: false);
 
 String _normalize(String raw) {
   final buffer = StringBuffer();

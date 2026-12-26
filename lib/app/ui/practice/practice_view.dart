@@ -44,7 +44,7 @@ class PracticeView extends StatelessWidget {
         String seconds(int us) => '${(us / 1e6).toStringAsFixed(1)}초';
         final captcha = _Drill(
           title: '보안문자',
-          hint: '한 번에 맞히기',
+          hint: '일부 공연에만 나와요',
           art: const _CaptchaArt(),
           history: history(Drill.captcha),
           format: seconds,
@@ -83,9 +83,9 @@ class PracticeView extends StatelessWidget {
                 fold,
                 height: ((room - _gap) / 2).clamp(190.0, 320.0),
                 hand: _HandCard(services: services),
-                captcha: captcha,
                 seat: seat,
                 rehearsal: rehearsal,
+                captcha: captcha,
               )
             else
               LayoutBuilder(builder: (context, box) {
@@ -105,15 +105,15 @@ class PracticeView extends StatelessWidget {
                       spacing: _gap,
                       children: [
                         for (final drill in [
-                          captcha,
                           seat,
-                          if (wide) rehearsal,
+                          rehearsal,
+                          if (wide) captcha,
                         ])
                           Expanded(
                               child: _DrillCard(drill: drill, artHeight: art)),
                       ],
                     ),
-                    if (!wide) _DrillRow(drill: rehearsal),
+                    if (!wide) _DrillRow(drill: captcha),
                   ],
                 );
               }),
@@ -129,9 +129,9 @@ class PracticeView extends StatelessWidget {
     Rect fold, {
     required double height,
     required Widget hand,
-    required _Drill captcha,
     required _Drill seat,
     required _Drill rehearsal,
+    required _Drill captcha,
   }) {
     const margin = 14.0;
     final left = fold.left -
@@ -152,8 +152,8 @@ class PracticeView extends StatelessWidget {
     return Column(
       spacing: _gap,
       children: [
-        row(hand, _DrillCard(drill: captcha)),
-        row(_DrillCard(drill: rehearsal), _DrillCard(drill: seat)),
+        row(hand, _DrillCard(drill: seat)),
+        row(_DrillCard(drill: rehearsal), _DrillCard(drill: captcha)),
       ],
     );
   }
@@ -316,7 +316,7 @@ class _DrillRow extends StatelessWidget {
             children: [
               Expanded(child: drill.words(AppColors.of(context))),
               const SizedBox(width: 10),
-              SizedBox(height: 38, child: drill.art),
+              SizedBox(width: 112, height: 42, child: drill.art),
             ],
           ),
         ),
@@ -345,14 +345,13 @@ class _CaptchaArt extends StatelessWidget {
       );
 }
 
-/// 리허설의 네 단계: 카운트다운, 대기열, 보안문자, 좌석.
+/// 리허설의 단계: 카운트다운, 대기열, 좌석.
 class _StepsArt extends StatelessWidget {
   const _StepsArt();
 
   static const _icons = [
     AppIcons.countdown,
     AppIcons.queue,
-    AppIcons.puzzle,
     AppIcons.seat,
   ];
   static const _size = 38.0;
@@ -364,12 +363,8 @@ class _StepsArt extends StatelessWidget {
     final aspect = 1 + (_icons.length - 1) * _step;
     return LayoutBuilder(
       builder: (context, box) => Center(
-        widthFactor: 1,
         child: SizedBox(
-          // 글 옆에 놓일 때는 제 크기로, 칸을 받으면 그 폭에 맞춰 키웁니다.
-          height: box.maxWidth.isFinite
-              ? math.min(box.maxWidth * .9 / aspect, 78)
-              : _size,
+          height: math.min(box.maxWidth * .9 / aspect, 78),
           child: FittedBox(
             child: Row(
               mainAxisSize: MainAxisSize.min,
