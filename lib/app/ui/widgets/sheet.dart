@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../design/app_icons.dart';
 import '../design/layout.dart';
+import '../design/ramp.dart';
 import '../design/tokens.dart';
 import 'buttons.dart';
 import 'prose.dart';
@@ -147,7 +148,7 @@ class SheetScaffold extends StatelessWidget {
               child: IgnorePointer(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(
+                    gradient: RampGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
                       colors: [colors.raised.withValues(alpha: 0), colors.raised],

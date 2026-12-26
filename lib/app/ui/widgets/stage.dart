@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 
@@ -7,6 +6,7 @@ import '../../core/cue/cue_plan.dart';
 import '../../core/timing/countdown.dart';
 import '../../core/timing/countdown_text.dart';
 import '../../data/settings.dart';
+import '../design/ramp.dart';
 import '../design/tokens.dart';
 import 'digits.dart';
 import 'frame_clock.dart';
@@ -156,7 +156,7 @@ class StagePainter extends CustomPainter {
     canvas.drawRect(
       rect,
       Paint()
-        ..shader = ui.Gradient.linear(
+        ..shader = Ramp.linear(
           rect.centerLeft,
           rect.centerRight,
           [
@@ -177,23 +177,26 @@ class StagePainter extends CustomPainter {
     final reach = size.width * (.10 + .52 * Curves.easeOut.transform(age));
     final fade = (1 - age) * (1 - age);
     final y = geometry.lineY;
+    final center = Offset(geometry.sunX, y);
     canvas.drawRect(
-      Rect.fromCenter(
-          center: Offset(geometry.sunX, y), width: reach * 2, height: 3),
+      Rect.fromCenter(center: center, width: reach * 2, height: 3),
       Paint()
         ..blendMode = BlendMode.plus
-        ..shader = ui.Gradient.radial(
-          Offset(geometry.sunX, y),
-          reach,
-          [
-            _white.withValues(alpha: .95 * fade),
-            Beam.colors[0].withValues(alpha: .4 * fade),
-            const Color(0x00FFFFFF),
-          ],
-          [0, .5, 1],
-        ),
+        ..shader = Ramp.radial(center, reach, [
+          _white.withValues(alpha: .95 * fade),
+          Beam.colors[0].withValues(alpha: .4 * fade),
+          const Color(0x00FFFFFF),
+        ]),
     );
   }
+
+  /// 햇무리. 가장자리로 갈수록 천천히 사라져야 원의 테두리가 보이지 않습니다.
+  static const _halo = [
+    Color(0x94DCE6FF),
+    Color(0x578AA0FA),
+    Color(0x1A5B78F5),
+    Color(0x004F6BF0),
+  ];
 
   void _sun(Canvas canvas, Size size, int offset) {
     final r = geometry.sunRadius;
@@ -212,20 +215,12 @@ class StagePainter extends CustomPainter {
     if (rise < 1) canvas.translate(0, (1 - rise) * r * 3);
     canvas
       ..drawCircle(
-        center,
-        r * 6,
-        Paint()
-          ..blendMode = BlendMode.plus
-          ..shader = ui.Gradient.radial(center, r * 6, [
-            const Color(0x8FD6E2FF),
-            const Color(0x335B78F5),
-            const Color(0x004F6BF0),
-          ], [
-            0,
-            .4,
-            1
-          ]),
-      )
+          center,
+          r * 7,
+          Paint()
+            ..blendMode = BlendMode.plus
+            ..shader =
+                Ramp.radial(center, r * 7, _halo, const [0, .17, .45, 1]))
       ..drawOval(
         Rect.fromCenter(
             center: center, width: r * 2 * squash, height: r * 2 / squash),

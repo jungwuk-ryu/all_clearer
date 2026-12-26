@@ -1,11 +1,11 @@
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 
 import '../../core/timing/golden_timing.dart';
 import '../../live/live_session.dart';
 import '../design/app_icons.dart';
+import '../design/ramp.dart';
 import '../design/tokens.dart';
 import '../format.dart';
 import '../practice/timing_screen.dart';
@@ -261,7 +261,7 @@ class GoldenPainter extends CustomPainter {
     canvas.drawRect(
       Rect.fromLTRB(0, top, open, base),
       Paint()
-        ..shader = ui.Gradient.linear(Offset(open - 90, 0), Offset(open, 0), [
+        ..shader = Ramp.linear(Offset(open - 90, 0), Offset(open, 0), [
           colors.danger.withValues(alpha: 0),
           colors.danger.withValues(alpha: .13),
         ]),
@@ -283,7 +283,7 @@ class GoldenPainter extends CustomPainter {
       ..drawPath(
           bell,
           Paint()
-            ..shader = ui.Gradient.linear(Offset(open, 0),
+            ..shader = Ramp.linear(Offset(open, 0),
                 Offset(size.width, 0), [Beam.colors[0], Beam.colors[2]]))
       ..restore()
       ..save()

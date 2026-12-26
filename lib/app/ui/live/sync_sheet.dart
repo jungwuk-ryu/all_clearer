@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 
@@ -11,6 +10,7 @@ import '../../data/sites.dart';
 import '../../live/live_session.dart';
 import '../../services/services.dart';
 import '../design/app_icons.dart';
+import '../design/ramp.dart';
 import '../design/tokens.dart';
 import '../format.dart';
 import '../widgets/buttons.dart';
@@ -334,24 +334,21 @@ class FunnelPainter extends CustomPainter {
     curve(lower);
     path.close();
 
-    final shader = ui.Gradient.linear(
-      Offset.zero,
-      Offset(size.width, 0),
-      [Beam.colors[0], Beam.colors[1], Beam.colors[2], Beam.colors[3]],
-      const [0, .4, .75, 1],
-    );
+    Paint beam(double alpha) => Paint()
+      ..shader = Ramp.linear(
+        Offset.zero,
+        Offset(size.width, 0),
+        [for (final c in Beam.colors) c.withValues(alpha: alpha)],
+        const [0, .4, .75, 1],
+      );
     canvas
-      ..drawPath(
-          path,
-          Paint()
-            ..shader = shader
-            ..color = const Color(0x52000000))
+      ..drawPath(path, beam(.32))
       ..drawLine(Offset(0, mid), Offset(size.width, mid), axis);
+    final dot = beam(1);
     for (final p in upper.skip(1)) {
       canvas
-        ..drawCircle(p, 2, Paint()..shader = shader)
-        ..drawCircle(
-            Offset(p.dx, size.height - p.dy), 2, Paint()..shader = shader);
+        ..drawCircle(p, 2, dot)
+        ..drawCircle(Offset(p.dx, size.height - p.dy), 2, dot);
     }
     final end = Offset(upper.last.dx.clamp(9, size.width - 9), mid);
     canvas

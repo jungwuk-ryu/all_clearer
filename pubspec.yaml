@@ -78,4 +78,5 @@ flutter:
 
   shaders:
     - shaders/glass.frag
+    - shaders/gradient.frag
     - shaders/horizon.frag

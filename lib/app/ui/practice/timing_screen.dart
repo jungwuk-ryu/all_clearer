@@ -7,6 +7,7 @@ import '../../core/cue/cue_plan.dart';
 import '../../core/timing/tap_profile.dart';
 import '../../data/ticket.dart';
 import '../../services/services.dart';
+import '../design/ramp.dart';
 import '../design/tokens.dart';
 import '../format.dart';
 import '../routes.dart';
@@ -349,14 +350,14 @@ class _SunLoopPainter extends CustomPainter {
     canvas.drawRect(
         rail,
         Paint()
-          ..shader = LinearGradient(colors: [
+          ..shader = Ramp.linear(rail.centerLeft, rail.centerRight, [
             for (final (i, c) in Beam.colors.indexed)
               Color.lerp(c, const Color(0xFFFFFFFF), .3 + .5 * glow)!
                   .withValues(
                       alpha: i == 0 || i == 3
                           ? 0
                           : (line ? .6 : 0) + .4 * glow),
-          ]).createShader(rail));
+          ]));
     final center = Offset(size.width / 2, y - 10 - h);
     canvas
       ..drawCircle(
@@ -364,9 +365,8 @@ class _SunLoopPainter extends CustomPainter {
           34,
           Paint()
             ..blendMode = BlendMode.plus
-            ..shader = const RadialGradient(
-                    colors: [Color(0x66BBD0FF), Color(0x004F6BF0)])
-                .createShader(Rect.fromCircle(center: center, radius: 34)))
+            ..shader = Ramp.radial(
+                center, 34, const [Color(0x66BBD0FF), Color(0x004F6BF0)]))
       ..drawCircle(center, 9, Paint()..color = const Color(0xFFFFFFFF));
   }
 

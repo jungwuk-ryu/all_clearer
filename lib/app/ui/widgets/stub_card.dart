@@ -1,10 +1,10 @@
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 
 import '../../core/timing/kst.dart';
 import '../../data/ticket.dart';
+import '../design/ramp.dart';
 import '../design/tokens.dart';
 import 'ticket_shape.dart';
 
@@ -256,7 +256,7 @@ class StubArt extends CustomPainter {
       canvas.drawRect(
         rect,
         Paint()
-          ..shader = ui.Gradient.linear(
+          ..shader = Ramp.linear(
             rect.topCenter,
             Offset(rect.center.dx, line),
             [top, middle, mix(Beam.colors[3], glow, .4), glow],
@@ -270,7 +270,7 @@ class StubArt extends CustomPainter {
           center,
           r * 2.6,
           Paint()
-            ..shader = ui.Gradient.radial(center, r * 2.6, const [
+            ..shader = Ramp.radial(center, r * 2.6, const [
               Color(0x99FFF3E6),
               Color(0x00FFF3E6),
             ]),
@@ -279,7 +279,7 @@ class StubArt extends CustomPainter {
           center,
           r,
           Paint()
-            ..shader = ui.Gradient.linear(
+            ..shader = Ramp.linear(
               center.translate(0, -r),
               center.translate(0, r),
               const [Color(0xFFFFFFFF), Color(0xFFFFE3CF)],
@@ -309,7 +309,7 @@ class StubArt extends CustomPainter {
     canvas.drawRect(
       rect,
       Paint()
-        ..shader = ui.Gradient.linear(
+        ..shader = Ramp.linear(
           rect.topCenter,
           Offset(rect.center.dx, line),
           [ink, mix(ink, site, .12), mix(ink, Beam.colors[1], .42)],
@@ -331,7 +331,7 @@ class StubArt extends CustomPainter {
       under,
       size.width * .42,
       Paint()
-        ..shader = ui.Gradient.radial(under, size.width * .42, [
+        ..shader = Ramp.radial(under, size.width * .42, [
           Beam.colors[0].withValues(alpha: .38),
           Beam.colors[0].withValues(alpha: 0),
         ]),
@@ -346,7 +346,7 @@ class StubArt extends CustomPainter {
           rect,
           Paint()
             ..shader =
-                ui.Gradient.linear(rect.topCenter, rect.bottomCenter, [near, far]))
+                Ramp.linear(rect.topCenter, rect.bottomCenter, [near, far]))
       ..drawRect(
           Rect.fromLTWH(0, line - .6, size.width, 1.2),
           Paint()

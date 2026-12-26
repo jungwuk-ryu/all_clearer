@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../core/timing/kst.dart';
+import '../design/ramp.dart';
 import '../design/tokens.dart';
 
 enum WheelPart {
@@ -107,7 +108,7 @@ class _TimeWheelState extends State<TimeWheel> {
             ),
           ),
           ShaderMask(
-            shaderCallback: (rect) => const LinearGradient(
+            shaderCallback: (rect) => const RampGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: [

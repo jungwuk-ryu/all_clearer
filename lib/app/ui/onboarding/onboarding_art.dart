@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import '../../core/time/time_source.dart';
 import '../../core/timing/countdown.dart';
 import '../../services/services.dart';
+import '../design/ramp.dart';
 import '../design/tokens.dart';
 import '../widgets/digits.dart';
 import '../widgets/frame_clock.dart';
@@ -134,7 +135,7 @@ class _Notice extends StatelessWidget {
                     const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(7),
-                  gradient: const LinearGradient(
+                  gradient: const RampGradient(
                       colors: [Color(0x4022D3F5), Color(0x408B6CF2)]),
                 ),
                 child: Text(value,

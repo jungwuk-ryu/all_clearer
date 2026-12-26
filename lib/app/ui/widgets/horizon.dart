@@ -4,6 +4,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../design/shaders.dart';
+import '../design/ramp.dart';
 import '../design/tokens.dart';
 
 /// 지평선의 상태. 값이 바뀌면 그림만 다시 그립니다.
@@ -128,16 +129,16 @@ class _HorizonPainter extends CustomPainter {
       canvas.drawRect(
         rect,
         Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
+          ..shader = Ramp.linear(
+            rect.topCenter,
+            rect.bottomCenter,
+            [
               ink,
               Color.lerp(ink, Beam.colors[1], .2 + state.energy * .5)!,
               ink,
             ],
-            stops: [0, line, 1],
-          ).createShader(rect),
+            [0, line, 1],
+          ),
       );
       return;
     }

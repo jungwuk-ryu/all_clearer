@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 
@@ -7,6 +6,7 @@ import '../../data/ticket.dart';
 import '../../services/services.dart';
 import '../design/app_icons.dart';
 import '../design/layout.dart';
+import '../design/ramp.dart';
 import '../design/tokens.dart';
 import '../format.dart';
 import '../page_frame.dart';
@@ -463,7 +463,7 @@ class TrendPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2.6
         ..strokeCap = StrokeCap.round
-        ..shader = ui.Gradient.linear(
+        ..shader = Ramp.linear(
             Offset.zero, Offset(size.width, 0), [Beam.colors[2], Beam.colors[0]]),
     );
     final last = at(values.length - 1);

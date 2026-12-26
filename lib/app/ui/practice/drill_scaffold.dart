@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 
 import '../design/app_icons.dart';
 import '../design/layout.dart';
+import '../design/ramp.dart';
 import '../design/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/horizon.dart';
@@ -382,7 +383,7 @@ class DrillShade extends StatelessWidget {
         child: const IgnorePointer(
           child: DecoratedBox(
             decoration: BoxDecoration(
-              gradient: LinearGradient(
+              gradient: RampGradient(
                 colors: [Color(0x000B0C12), Beam.ink],
                 stops: [0, .22],
               ),

@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../../core/time/time_source.dart';
 import '../../data/sites.dart';
 import '../design/app_icons.dart';
+import '../design/ramp.dart';
 import '../design/tokens.dart';
 
 IconData categoryIcon(TicketCategory category, {bool fill = false}) =>
@@ -55,7 +56,7 @@ class SiteMark extends StatelessWidget {
         decoration: ShapeDecoration(
           shape: RoundedSuperellipseBorder(
               borderRadius: BorderRadius.circular(size * .36)),
-          gradient: LinearGradient(
+          gradient: RampGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [

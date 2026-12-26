@@ -1,5 +1,7 @@
 import 'package:flutter/widgets.dart';
 
+import 'ramp.dart';
+
 /// 색. 밝은 화면과 어두운 화면이 같은 이름을 씁니다.
 @immutable
 class AppColors {
@@ -123,7 +125,7 @@ abstract final class Beam {
     Color(0xFFE6A3B3),
   ];
 
-  static const horizontal = LinearGradient(colors: colors);
+  static const horizontal = RampGradient(colors: colors);
 
   static const ink = Color(0xFF0B0C12);
 

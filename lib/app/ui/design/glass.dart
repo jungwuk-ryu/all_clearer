@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import 'ramp.dart';
 import 'shaders.dart';
 import 'tokens.dart';
 
@@ -125,7 +126,7 @@ class _FrostPainter extends CustomPainter {
     canvas.drawRRect(
       shape,
       Paint()
-        ..shader = ui.Gradient.linear(
+        ..shader = Ramp.linear(
           rect.topCenter,
           rect.bottomCenter,
           [white(.16), white(0), white(.05)],
@@ -137,7 +138,7 @@ class _FrostPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.2
-        ..shader = ui.Gradient.linear(
+        ..shader = Ramp.linear(
           rect.topLeft,
           rect.bottomRight,
           [white(.75), white(.10), white(.08), white(.45)],
