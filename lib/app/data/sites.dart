@@ -245,3 +245,35 @@ String nameOfSource(TimeSource source) => switch (source) {
       StandardSource() => '표준시',
       DeviceSource() => '기기 시계',
     };
+
+/// 이름, 별명, 주소로 찾습니다. `ㅁㄹ`처럼 초성만 적어도 됩니다.
+List<Site> searchSites(String query) {
+  final q = _fold(query);
+  if (q.isEmpty) return const [];
+  int? rank(Site site) {
+    final names = [site.name, ...site.aliases].map(_fold);
+    if (names.any((n) => n.startsWith(q))) return 0;
+    if (names.any((n) => n.contains(q))) return 1;
+    if ([site.host, ...site.hosts].any((h) => h.contains(q))) return 2;
+    if (_onlyInitials.hasMatch(q) && _initials(_fold(site.name)).contains(q)) {
+      return 3;
+    }
+    return null;
+  }
+
+  final hits = [
+    for (final (i, site) in sites.indexed)
+      if (rank(site) case final int r) (r * 1000 + i, site),
+  ]..sort((a, b) => a.$1.compareTo(b.$1));
+  return [for (final hit in hits) hit.$2];
+}
+
+String _fold(String text) => text.toLowerCase().replaceAll(RegExp(r'\s'), '');
+
+final _onlyInitials = RegExp(r'^[ㄱ-ㅎ]+$');
+
+/// 한글 음절에서 첫소리만 뽑습니다.
+String _initials(String text) => String.fromCharCodes(text.runes.map((c) =>
+    c >= 0xAC00 && c <= 0xD7A3
+        ? 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'.codeUnitAt((c - 0xAC00) ~/ 588)
+        : c));

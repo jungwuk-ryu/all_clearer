@@ -7,7 +7,7 @@ import '../core/cue/cue_engine.dart';
 import '../core/time/clock_service.dart';
 import '../core/time/monotonic_clock.dart';
 import '../core/timing/golden_timing.dart';
-import '../core/timing/pointer_clock.dart';
+import '../core/timing/event_clock.dart';
 import '../data/store.dart';
 import '../data/ticket.dart';
 import '../platform/haptic_output.dart';
@@ -29,7 +29,7 @@ class AppServices {
     required this.telemetry,
     required this.ads,
     this.keepAwake = _wakelock,
-  }) : pointers = PointerClock(clocks.clock);
+  }) : pointers = EventClock(clocks.clock);
 
   static Future<AppServices> create() async => AppServices(
         store: await AppStore.open(),
@@ -52,7 +52,8 @@ class AppServices {
   final Reminders reminders;
   final Telemetry telemetry;
   final AdService ads;
-  final PointerClock pointers;
+  /// 터치가 일어난 순간을 읽습니다.
+  final EventClock pointers;
 
   /// 화면이 꺼지지 않게 합니다.
   final void Function(bool on) keepAwake;

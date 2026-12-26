@@ -26,7 +26,7 @@ abstract final class AppIcons {
   static const vibrate =
       IconData(0xe4d8, fontFamily: 'AllClearIcons');
   static const voice =
-      IconData(0xe326, fontFamily: 'AllClearIcons');
+      IconData(0xeca8, fontFamily: 'AllClearIcons');
   static const flash =
       IconData(0xe2de, fontFamily: 'AllClearIcons');
   static const pip =
@@ -175,6 +175,24 @@ abstract final class AppIcons {
       IconData(0xe5b6, fontFamily: 'AllClearIcons');
   static const eyeOff =
       IconData(0xe224, fontFamily: 'AllClearIcons');
+  static const circle =
+      IconData(0xe18a, fontFamily: 'AllClearIcons');
+  static const expand =
+      IconData(0xe0a6, fontFamily: 'AllClearIcons');
+  static const confetti =
+      IconData(0xe81a, fontFamily: 'AllClearIcons');
+  static const squares =
+      IconData(0xe464, fontFamily: 'AllClearIcons');
+  static const scissors =
+      IconData(0xeae0, fontFamily: 'AllClearIcons');
+  static const lock =
+      IconData(0xe308, fontFamily: 'AllClearIcons');
+  static const countdown =
+      IconData(0xed2c, fontFamily: 'AllClearIcons');
+  static const send =
+      IconData(0xe398, fontFamily: 'AllClearIcons');
+  static const stack =
+      IconData(0xe466, fontFamily: 'AllClearIcons');
   static const ticketFill =
       IconData(0xe490, fontFamily: 'AllClearIconsFill');
   static const tapFill =
@@ -198,7 +216,7 @@ abstract final class AppIcons {
   static const vibrateFill =
       IconData(0xe4d8, fontFamily: 'AllClearIconsFill');
   static const voiceFill =
-      IconData(0xe326, fontFamily: 'AllClearIconsFill');
+      IconData(0xeca8, fontFamily: 'AllClearIconsFill');
   static const flashFill =
       IconData(0xe2de, fontFamily: 'AllClearIconsFill');
   static const pipFill =
@@ -347,4 +365,22 @@ abstract final class AppIcons {
       IconData(0xe5b6, fontFamily: 'AllClearIconsFill');
   static const eyeOffFill =
       IconData(0xe224, fontFamily: 'AllClearIconsFill');
+  static const circleFill =
+      IconData(0xe18a, fontFamily: 'AllClearIconsFill');
+  static const expandFill =
+      IconData(0xe0a6, fontFamily: 'AllClearIconsFill');
+  static const confettiFill =
+      IconData(0xe81a, fontFamily: 'AllClearIconsFill');
+  static const squaresFill =
+      IconData(0xe464, fontFamily: 'AllClearIconsFill');
+  static const scissorsFill =
+      IconData(0xeae0, fontFamily: 'AllClearIconsFill');
+  static const lockFill =
+      IconData(0xe308, fontFamily: 'AllClearIconsFill');
+  static const countdownFill =
+      IconData(0xed2c, fontFamily: 'AllClearIconsFill');
+  static const sendFill =
+      IconData(0xe398, fontFamily: 'AllClearIconsFill');
+  static const stackFill =
+      IconData(0xe466, fontFamily: 'AllClearIconsFill');
 }

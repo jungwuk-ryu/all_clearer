@@ -36,7 +36,7 @@ ICONS = {
     "sound": "speaker-high",
     "soundOff": "speaker-slash",
     "vibrate": "vibrate",
-    "voice": "microphone",
+    "voice": "user-sound",
     "flash": "lightning",
     "pip": "picture-in-picture",
     "external": "arrow-square-out",
@@ -111,6 +111,15 @@ ICONS = {
     "download": "download-simple",
     "sunrise": "sun-horizon",
     "eyeOff": "eye-slash",
+    "circle": "circle",
+    "expand": "arrows-out-simple",
+    "confetti": "confetti",
+    "squares": "squares-four",
+    "scissors": "scissors",
+    "lock": "lock-simple",
+    "countdown": "clock-countdown",
+    "send": "paper-plane-tilt",
+    "stack": "stack",
 }
 
 
@@ -124,7 +133,7 @@ def reload(font):
     buffer = io.BytesIO()
     font.save(buffer)
     buffer.seek(0)
-    return TTFont(buffer)
+    return TTFont(buffer, recalcTimestamp=False)
 
 
 def shrink(font, unicodes, features):

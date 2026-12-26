@@ -1,0 +1,326 @@
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+
+import '../../core/timing/countdown_text.dart';
+import '../../data/settings.dart';
+import '../../live/live_session.dart';
+import '../design/app_icons.dart';
+import '../design/layout.dart';
+import '../design/tokens.dart';
+import '../format.dart';
+import '../widgets/buttons.dart';
+import '../widgets/digits.dart';
+import '../widgets/frame_clock.dart';
+import '../widgets/horizon.dart';
+import '../widgets/sheet.dart';
+import '../widgets/site_mark.dart';
+import '../widgets/stage.dart';
+import '../widgets/toast.dart';
+import 'live_geometry.dart';
+import 'live_horizon.dart';
+import 'live_panel.dart';
+import 'options_sheet.dart';
+import 'result_panel.dart';
+
+/// 카운트다운 화면의 본체. 전체 화면으로도, 넓은 화면의 오른쪽 칸으로도 씁니다.
+class LiveView extends StatefulWidget {
+  const LiveView({
+    super.key,
+    required this.session,
+    this.onClose,
+    this.onExpand,
+  });
+
+  final LiveSession session;
+
+  /// 전체 화면일 때 돌아가기.
+  final VoidCallback? onClose;
+
+  /// 한 칸에 들어 있을 때 크게 보기.
+  final VoidCallback? onExpand;
+
+  @override
+  State<LiveView> createState() => _LiveViewState();
+}
+
+class _LiveViewState extends State<LiveView>
+    with TickerProviderStateMixin, FrameClockMixin {
+  final _digits = DigitCanvas();
+  late final LiveHorizon _horizon = LiveHorizon(widget.session, frame);
+
+  LiveSession get session => widget.session;
+
+  @override
+  get frameSource => session.services.clock;
+
+  @override
+  void dispose() {
+    _horizon.dispose();
+    _digits.dispose();
+    super.dispose();
+  }
+
+  void _toggleReadout() {
+    HapticFeedback.selectionClick();
+    final store = session.services.store;
+    store.settings = store.settings.copyWith(
+      readout: store.settings.readout == Readout.remaining
+          ? Readout.clock
+          : Readout.remaining,
+    );
+  }
+
+  Future<void> _pip() async {
+    final pip = session.services.pip;
+    if (pip.active.value) return pip.exit();
+    final ok = await pip.enter(session.scene);
+    if (!ok && mounted) {
+      showToast(context, '작은 창을 띄우지 못했어요. 기기 설정에서 PIP 모드를 허용해 주세요.',
+          icon: AppIcons.warningCircleFill);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AppColorsScope(
+        colors: AppColors.dark,
+        child: LayoutBuilder(builder: (context, box) {
+          final size = box.biggest;
+          final full = widget.onClose != null;
+          final media = MediaQuery.of(context);
+          final geometry = LiveGeometry.of(
+            size,
+            full ? media.padding : const EdgeInsets.only(top: 8),
+            fold: full ? AppLayout.of(context).fold : null,
+          );
+          return Horizon(
+            state: _horizon,
+            line: geometry.stage.lineY / size.height,
+            child: ListenableBuilder(
+              listenable: session,
+              builder: (context, _) => _content(context, geometry),
+            ),
+          );
+        }),
+      );
+
+  Widget _content(BuildContext context, LiveGeometry g) {
+    final settings = session.services.store.settings;
+    final phase = session.phase;
+    // 마지막 순간에는 숫자와 해만 남깁니다.
+    final quiet = phase == LivePhase.count || phase == LivePhase.open;
+    final colors = AppColors.of(context);
+    final asking = phase == LivePhase.after &&
+        !session.ticket.opening.repeats &&
+        !session.rehearsal;
+
+    Widget calm(Widget child) => IgnorePointer(
+          ignoring: quiet,
+          child: AnimatedOpacity(
+            duration: Motion.slow,
+            opacity: quiet ? 0 : 1,
+            child: child,
+          ),
+        );
+
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: RepaintBoundary(
+            child: CustomPaint(
+              painter: StagePainter(
+                frame: frame,
+                countdown: session,
+                canvasDigits: _digits,
+                geometry: g.stage,
+                readout: settings.readout,
+                maxDigits: g.maxDigits,
+                flash: settings.flash,
+              ),
+            ),
+          ),
+        ),
+        Positioned.fromRect(
+          rect: g.stage.digits,
+          child: Semantics(
+            button: true,
+            label: _spoken(),
+            onTap: _toggleReadout,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              excludeFromSemantics: true,
+              onTap: quiet ? null : _toggleReadout,
+            ),
+          ),
+        ),
+        Positioned.fromRect(
+          rect: g.header,
+          child: calm(_Header(
+            session: session,
+            onClose: widget.onClose,
+            onExpand: widget.onExpand,
+            onPip: session.services.pip.isSupported ? _pip : null,
+          )),
+        ),
+        Positioned.fromRect(
+          rect: g.clock,
+          child: calm(ExcludeSemantics(child: _secondary(settings, colors))),
+        ),
+        Positioned.fromRect(
+          rect: g.panel,
+          child: calm(AnimatedSlide(
+            duration: Motion.slow,
+            curve: Motion.ease,
+            offset: Offset(0, quiet ? .08 : 0),
+            child: Align(
+              alignment: g.side ? Alignment.center : Alignment.topCenter,
+              child: SingleChildScrollView(
+                child: AnimatedSwitcher(
+                  duration: Motion.normal,
+                  child: asking
+                      ? ResultPanel(session: session)
+                      : LivePanel(session: session),
+                ),
+              ),
+            ),
+          )),
+        ),
+        Positioned.fromRect(
+          rect: g.hint,
+          child: IgnorePointer(
+            child: AnimatedOpacity(
+              duration: Motion.slow,
+              opacity: phase == LivePhase.count ? 1 : 0,
+              child: Text(
+                '해가 선에 닿는 박자를 타다가\n빛이 켜지는 순간 누르세요',
+                textAlign: TextAlign.center,
+                style: AppText.body.copyWith(color: colors.textDim),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// 큰 숫자 아래의 보조 정보. 큰 숫자가 남은 시간이면 서버 시각을, 반대면 남은
+  /// 시간을 보여줍니다.
+  Widget _secondary(Settings settings, AppColors colors) {
+    final clock = session.services.clock;
+    final remaining = settings.readout == Readout.remaining;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        Text(remaining ? '서버 시각' : '남은 시간',
+            style: AppText.caption.copyWith(color: colors.textFaint)),
+        const SizedBox(width: 8),
+        TickingText(
+          () {
+            final now = clock.nowUs() + 33000;
+            return remaining
+                ? serverClockText(session.clockUs(now))
+                : countdownText(session.leftUs(now), session.leftUs(now)).text;
+          },
+          style: AppText.digits(17,
+              weight: 560, width: 92, color: colors.textDim),
+        ),
+      ],
+    );
+  }
+
+  String _spoken() {
+    final left = session.leftUs(session.services.clock.nowUs());
+    if (left <= 0) return '열렸어요';
+    return '오픈까지 ${spokenDuration(left)} 남았어요. 두 번 탭하면 표시를 바꿔요';
+  }
+}
+
+class _Header extends StatelessWidget {
+  const _Header({
+    required this.session,
+    required this.onClose,
+    required this.onExpand,
+    required this.onPip,
+  });
+
+  final LiveSession session;
+  final VoidCallback? onClose;
+  final VoidCallback? onExpand;
+  final VoidCallback? onPip;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final ticket = session.ticket;
+    final when = session.rehearsal
+        ? '실전 리허설'
+        : openingText(ticket.opening, nowUs: session.state.nowUs());
+    return SingleChildScrollView(
+      physics: const NeverScrollableScrollPhysics(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              if (onClose != null)
+                GlassIconButton(AppIcons.caretLeft,
+                    label: '돌아가기', onTap: onClose),
+              if (onExpand != null)
+                GlassIconButton(AppIcons.expand,
+                    label: '크게 보기', onTap: onExpand),
+              const Spacer(),
+              if (onPip != null)
+                ValueListenableBuilder(
+                  valueListenable: session.services.pip.active,
+                  builder: (context, active, _) => GlassIconButton(
+                    AppIcons.pip,
+                    label: active ? '작은 창 닫기' : '작은 창으로 띄우기',
+                    color: active ? colors.accent : null,
+                    onTap: onPip,
+                  ),
+                ),
+              const SizedBox(width: 10),
+              GlassIconButton(
+                AppIcons.more,
+                label: '더 보기',
+                onTap: () => showAppSheet<void>(
+                  context,
+                  builder: (_) => OptionsSheet(
+                    session: session,
+                    onGone: onClose,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              SiteMark(ticket.source, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  ticket.title.isEmpty ? when : '${ticket.placeName} · $when',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.caption.copyWith(color: colors.textDim),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Semantics(
+            header: true,
+            child: Text(
+              ticket.displayTitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppText.title.copyWith(color: colors.text),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

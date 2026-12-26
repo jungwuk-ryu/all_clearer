@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 /// 신호의 종류. 소리·진동·화면이 같은 이름을 씁니다.
 enum CueKind {
   /// 10~6초 전의 가벼운 박.
@@ -53,6 +55,23 @@ double ballHeight(int offsetUs) {
   // 반 박에서는 낮게, 온 박에서는 높게 튑니다.
   final peak = half ? .62 : 1.0;
   return 4 * phase * (1 - phase) * peak;
+}
+
+/// 박자가 울린 직후에 1이었다가 빠르게 잦아드는 값. 숫자와 선이 이 값으로 두근거립니다.
+double beatPulse(int offsetUs) {
+  if (offsetUs < cueSheet.first.offsetUs) return 0;
+  Cue? last;
+  for (final cue in cueSheet) {
+    if (cue.offsetUs > offsetUs) break;
+    last = cue;
+  }
+  final strength = switch (last!.kind) {
+    CueKind.tick => .5,
+    CueKind.beat => 1.0,
+    CueKind.half => .42,
+    CueKind.go => 1.0,
+  };
+  return strength * math.exp(-(offsetUs - last.offsetUs) / 110000);
 }
 
 /// 음성 안내 시점.

@@ -161,3 +161,25 @@ class PlainIconButton extends StatelessWidget {
         ),
       );
 }
+
+/// 글자만 있는 버튼.
+class PlainTextButton extends StatelessWidget {
+  const PlainTextButton(this.label, {super.key, required this.onTap});
+
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Pressable(
+        onTap: onTap,
+        label: label,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Text(
+            label,
+            style:
+                AppText.label.copyWith(color: AppColors.of(context).textDim),
+          ),
+        ),
+      );
+}

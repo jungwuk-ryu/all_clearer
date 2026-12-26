@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../core/time/boundary_sampler.dart';
 import '../core/time/clock_fix.dart';
 import '../core/time/clock_service.dart';
+import '../core/timing/countdown.dart';
 import '../core/timing/golden_timing.dart';
 import '../data/ticket.dart';
 import '../platform/pip_output.dart';
@@ -32,12 +33,14 @@ enum LivePhase {
 ///
 /// 시계를 맞추고, 골든 타이밍을 계산하고, 신호를 예약하고, 작은 창에 알리는 일을 모두
 /// 여기서 합니다. 화면은 이 객체에게 "지금 몇 초 남았어?"만 물어봅니다.
-class LiveSession extends ChangeNotifier {
+class LiveSession extends ChangeNotifier implements Countdown {
   LiveSession(this.services, this._ticket, {this.rehearsal = false})
-      : state = services.clocks.stateOf(_ticket.source);
+      : _state = services.clocks.stateOf(_ticket.source);
 
   final AppServices services;
-  final ClockState state;
+
+  ClockState _state;
+  ClockState get state => _state;
 
   /// 오픈을 미리 겪어 보는 연습. 13초 뒤에 열리는 것으로 칩니다.
   final bool rehearsal;
@@ -75,11 +78,14 @@ class LiveSession extends ChangeNotifier {
 
   int get beatAtUs => openAtUs + _golden.beatUs;
 
-  /// 단조 시각 [monoUs]에 오픈까지 남은 시간.
+  @override
   int leftUs(int monoUs) => openAtUs - monoUs;
 
-  /// 단조 시각 [monoUs]에 누르라는 신호까지 남은 시간.
+  @override
   int beatLeftUs(int monoUs) => beatAtUs - monoUs;
+
+  @override
+  int clockUs(int monoUs) => clock.timeAt(monoUs);
 
   LivePhase phaseAt(int monoUs) {
     final left = beatLeftUs(monoUs);
@@ -95,6 +101,7 @@ class LiveSession extends ChangeNotifier {
   void start() {
     if (_started) return;
     _started = true;
+    if (state.basis != _ticket.basis) state.basis = _ticket.basis;
     _aim();
     state.addListener(_changed);
     services.store.addListener(_settingsChanged);
@@ -128,14 +135,34 @@ class LiveSession extends ChangeNotifier {
 
   void _settingsChanged() {
     final fresh = services.store.ticket(_ticket.id);
-    if (fresh != null && !rehearsal) {
-      final moved = fresh.opening != _ticket.opening;
-      _ticket = fresh;
-      if (state.basis != fresh.basis) state.basis = fresh.basis;
-      if (moved) _retarget();
-    }
+    if (fresh != null && !rehearsal) _adopt(fresh);
     _apply();
     notifyListeners();
+  }
+
+  /// 티켓을 고칩니다. 저장해 둔 티켓이면 저장까지 합니다.
+  void edit(Ticket next) {
+    if (!rehearsal && services.store.ticket(next.id) != null) {
+      final same = next.id == _ticket.id;
+      services.store.saveTicket(next);
+      if (same) return;
+    }
+    _adopt(next);
+    _apply();
+    notifyListeners();
+  }
+
+  void _adopt(Ticket next) {
+    final moved = next.opening != _ticket.opening;
+    final elsewhere = next.source != _ticket.source;
+    _ticket = next;
+    if (elsewhere) {
+      _state.removeListener(_changed);
+      _state = services.clocks.stateOf(next.source)..addListener(_changed);
+      unawaited(_state.sync());
+    }
+    if (state.basis != next.basis) state.basis = next.basis;
+    if (moved || elsewhere) _retarget();
   }
 
   void _retarget() {

@@ -110,8 +110,8 @@ class DigitCanvas {
 }
 
 /// 매 프레임 값을 읽되, 글자가 바뀔 때만 다시 그리는 글.
-class LiveText extends StatefulWidget {
-  const LiveText(
+class TickingText extends StatefulWidget {
+  const TickingText(
     this.read, {
     super.key,
     required this.style,
@@ -125,10 +125,10 @@ class LiveText extends StatefulWidget {
   final String? semantics;
 
   @override
-  State<LiveText> createState() => _LiveTextState();
+  State<TickingText> createState() => _TickingTextState();
 }
 
-class _LiveTextState extends State<LiveText>
+class _TickingTextState extends State<TickingText>
     with SingleTickerProviderStateMixin {
   late String _text = widget.read();
   late final Ticker _ticker = createTicker((_) {
@@ -143,7 +143,7 @@ class _LiveTextState extends State<LiveText>
   }
 
   @override
-  void didUpdateWidget(LiveText oldWidget) {
+  void didUpdateWidget(TickingText oldWidget) {
     super.didUpdateWidget(oldWidget);
     _text = widget.read();
   }
