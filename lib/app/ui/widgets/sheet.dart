@@ -1,0 +1,173 @@
+import 'dart:math' as math;
+
+import 'package:material_ui/material_ui.dart';
+
+import '../design/app_icons.dart';
+import '../design/layout.dart';
+import '../design/tokens.dart';
+import 'buttons.dart';
+
+/// 아래에서 올라오는 시트. 넓은 화면에서는 가운데에 뜹니다.
+Future<T?> showAppSheet<T>(
+  BuildContext context, {
+  required WidgetBuilder builder,
+  bool full = false,
+}) {
+  final colors = AppColors.of(context);
+  final layout = AppLayout.of(context);
+  Widget scoped(BuildContext context) =>
+      AppColorsScope(colors: colors, child: Builder(builder: builder));
+
+  if (layout.floatingSheets) {
+    return showGeneralDialog<T>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: '닫기',
+      barrierColor: const Color(0x66060810),
+      transitionDuration: Motion.normal,
+      pageBuilder: (context, _, _) => SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: 520,
+                maxHeight: math.min(780, layout.size.height - 48),
+              ),
+              child: Material(
+                color: colors.raised,
+                clipBehavior: Clip.antiAlias,
+                shape: RoundedSuperellipseBorder(
+                    borderRadius: BorderRadius.circular(32)),
+                child: scoped(context),
+              ),
+            ),
+          ),
+        ),
+      ),
+      transitionBuilder: (context, animation, _, child) {
+        final t = CurvedAnimation(parent: animation, curve: Motion.ease);
+        return FadeTransition(
+          opacity: t,
+          child: ScaleTransition(
+              scale: Tween(begin: .95, end: 1.0).animate(t), child: child),
+        );
+      },
+    );
+  }
+  return showModalBottomSheet<T>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: colors.raised,
+    barrierColor: const Color(0x66060810),
+    elevation: 0,
+    clipBehavior: Clip.antiAlias,
+    constraints: BoxConstraints(
+      maxHeight: layout.size.height * (full ? .97 : .92),
+    ),
+    shape: const RoundedSuperellipseBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(34)),
+    ),
+    builder: scoped,
+  );
+}
+
+/// 시트의 뼈대: 제목, 스크롤되는 내용, 아래에 붙은 버튼.
+class SheetScaffold extends StatelessWidget {
+  const SheetScaffold({
+    super.key,
+    required this.title,
+    required this.children,
+    this.footer,
+    this.leading,
+    this.expand = false,
+  });
+
+  final String title;
+  final List<Widget> children;
+  final Widget? footer;
+  final Widget? leading;
+
+  /// 내용이 적어도 시트를 끝까지 폅니다.
+  final bool expand;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final media = MediaQuery.of(context);
+    final bottom = math.max(media.viewInsets.bottom, media.padding.bottom);
+    return Column(
+      mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(22, 14, 10, 6),
+          child: Row(
+            children: [
+              ?leading,
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(title,
+                      style: AppText.title.copyWith(color: colors.text)),
+                ),
+              ),
+              PlainIconButton(AppIcons.close,
+                  label: '닫기', onTap: () => Navigator.of(context).maybePop()),
+            ],
+          ),
+        ),
+        Flexible(
+          fit: expand ? FlexFit.tight : FlexFit.loose,
+          child: ListView(
+            shrinkWrap: !expand,
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: EdgeInsets.fromLTRB(
+                20, 8, 20, footer == null ? 24 + bottom : 20),
+            children: children,
+          ),
+        ),
+        if (footer != null)
+          Padding(
+            padding: EdgeInsets.fromLTRB(20, 8, 20, 14 + bottom),
+            child: footer,
+          ),
+      ],
+    );
+  }
+}
+
+/// 되돌릴 수 없는 일을 하기 전에 한 번 묻습니다.
+Future<bool> confirm(
+  BuildContext context, {
+  required String title,
+  required String message,
+  required String action,
+}) async =>
+    await showAppSheet<bool>(
+      context,
+      builder: (context) => SheetScaffold(
+        title: title,
+        footer: Row(
+          children: [
+            Expanded(
+              child: AppButton('취소',
+                  kind: ButtonKind.neutral,
+                  onTap: () => Navigator.pop(context, false)),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: AppButton(action,
+                  kind: ButtonKind.danger,
+                  onTap: () => Navigator.pop(context, true)),
+            ),
+          ],
+        ),
+        children: [
+          Text(message,
+              style: AppText.body
+                  .copyWith(color: AppColors.of(context).textDim)),
+        ],
+      ),
+    ) ??
+    false;

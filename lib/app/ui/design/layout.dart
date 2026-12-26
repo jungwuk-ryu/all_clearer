@@ -1,0 +1,72 @@
+import 'dart:ui' as ui;
+
+import 'package:foldable/foldable.dart';
+import 'package:flutter/widgets.dart';
+
+/// 조작 막대를 놓을 자리.
+enum BarSide { bottom, leading, trailing }
+
+/// 지금 창에 맞는 배치.
+///
+/// 기기 이름이 아니라 창의 크기와 접힘으로만 판단합니다. 그래서 아이패드의 분할
+/// 화면이나 폴드의 멀티 윈도에서도 그때그때 알맞은 모양이 됩니다.
+@immutable
+class AppLayout {
+  const AppLayout({
+    required this.size,
+    required this.bar,
+    required this.twoPane,
+    this.fold,
+  });
+
+  final Size size;
+  final BarSide bar;
+
+  /// 목록과 상세를 나란히 놓을 만큼 넓은지.
+  final bool twoPane;
+
+  /// 반쯤 접혀 있을 때 화면을 가르는 자리. 펴져 있으면 null.
+  final Rect? fold;
+
+  /// 노트북처럼 세워 둔 상태. 위쪽에 볼 것, 아래쪽에 누를 것을 놓습니다.
+  bool get isTabletop => fold != null && fold!.width > fold!.height;
+
+  /// 책처럼 반쯤 접은 상태.
+  bool get isBook => fold != null && fold!.height > fold!.width;
+
+  /// 시트를 아래에서 올리지 않고 가운데 띄울지.
+  bool get floatingSheets => size.width >= 640 && size.height >= 480;
+
+  /// 세로가 아주 짧은 창(가로로 든 휴대폰, 닫은 iPhone Duo).
+  bool get isShort => size.height < 560;
+
+  static AppLayout of(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final features = MediaQuery.displayFeaturesOf(context);
+    final padding = MediaQuery.paddingOf(context);
+    Rect? fold;
+    for (final feature in features) {
+      final divides = feature.type == ui.DisplayFeatureType.fold ||
+          feature.type == ui.DisplayFeatureType.hinge;
+      if (divides && feature.state == ui.DisplayFeatureState.postureHalfOpened) {
+        fold = feature.bounds;
+      }
+    }
+    // iPhone Duo는 닫았을 때 가로로 넓적하고, 전면 카메라가 옆 막대와 한 줄에
+    // 놓입니다. 이런 창에서는 막대를 오른쪽에 세워 세로 공간을 아낍니다.
+    final squat = size.width >= 430 && size.height / size.width < 1.55;
+    final duo = DuoMediaQuery.isFoldableOf(context);
+    final wide = size.width >= 600;
+    final bar = !wide && !squat
+        ? BarSide.bottom
+        : duo || !wide || padding.right > padding.left + 20
+            ? BarSide.trailing
+            : BarSide.leading;
+    return AppLayout(
+      size: size,
+      bar: bar,
+      twoPane: size.width >= 840 && size.height >= 480,
+      fold: fold,
+    );
+  }
+}
