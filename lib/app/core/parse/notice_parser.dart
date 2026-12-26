@@ -460,7 +460,7 @@ String? _findTitle(List<String> lines, Site? site) {
   // 공연 이름은 대개 〈〉로 묶여 있습니다. 누구의 공연인지까지 적혀 있으면 함께 씁니다.
   for (final line in head) {
     final m = _quoted.firstMatch(line);
-    if (m == null) continue;
+    if (m == null || _isHeading(m.group(1)!)) continue;
     final whole = _cleanTitle(line);
     if (whole.contains(m.group(0)!) && whole.length <= _shortTitle) {
       return whole;
@@ -473,9 +473,7 @@ String? _findTitle(List<String> lines, Site? site) {
     if (title.length < 2 || title.length > 70) continue;
     if (_findTimes(title).isNotEmpty) continue;
     if (_monthDay.hasMatch(title) || _fullDate.hasMatch(title)) continue;
-    if (RegExp(r'^(안녕하세요|일시|장소|예매처|티켓\s*가격|공지|오픈|티켓)').hasMatch(title)) {
-      continue;
-    }
+    if (_isHeading(title)) continue;
     if (site != null && [site.name, ...site.aliases].contains(title)) continue;
     return title;
   }
@@ -487,22 +485,39 @@ String? _findTitle(List<String> lines, Site? site) {
   return null;
 }
 
+/// "티켓오픈 안내"처럼 무엇의 공지인지 말해 주지 않는 줄인지.
+bool _isHeading(String text) {
+  final title = _cleanTitle(text);
+  return title.length < 2 ||
+      RegExp(r'^(안녕하세요|일시|장소|예매처|티켓\s*가격|공지|오픈|티켓)').hasMatch(title);
+}
+
 /// 말머리와 "티켓 오픈 안내" 같은 꼬리를 떼어 냅니다.
 String _cleanTitle(String line) {
-  var title = line;
-  while (_tag.hasMatch(title) && _tag.firstMatch(title)!.end < title.length) {
-    title = title.substring(_tag.firstMatch(title)!.end);
+  var title = _trimMarks(line);
+  for (var tag = _tag.firstMatch(title);
+      tag != null;
+      tag = _tag.firstMatch(title)) {
+    // 줄 전체가 괄호로 묶여 있으면 괄호만 벗깁니다.
+    title = tag.end < title.length ? title.substring(tag.end) : tag.group(1)!;
   }
-  return title
+  final quoted = _quoted.matchAsPrefix(title);
+  if (quoted != null && quoted.end == title.length) title = quoted.group(1)!;
+  title = _trimMarks(title)
       .replaceFirst(_noise, '')
-      .replaceFirst(RegExp(r'\s*(티켓\s*오픈|선예매|일반예매)\s*$'), '')
-      .replaceAll(
-          RegExp(r'^[\s\-–—·•■□▶▷★☆♥♡✔✅🎫📢🎟️:|]+|[\s\-–—·:|]+$',
-              unicode: true),
-          '')
+      .replaceFirst(RegExp(r'\s*(티켓\s*오픈|선예매|일반예매)\s*$'), '');
+  return _trimMarks(title)
       .replaceFirst(RegExp(r'^20\d{2}(년|학년도)?\s+(?=\S{2})'), '')
       .trim();
 }
+
+/// 앞뒤에 붙은 꾸밈 기호와 빈칸을 뗍니다.
+String _trimMarks(String text) => text.replaceAll(
+    RegExp(
+        r'^[\s\-–—·•■□▶▷◆◇●○※★☆♥♡✔✅✨🎫📢🎟️:|]+|'
+        r'[\s\-–—·•■□◀◁◆◇●○※★☆♥♡✔✅✨🎫📢🎟️:|]+$',
+        unicode: true),
+    '');
 
 String? _leftover(String line, Site? site) {
   final now = DateTime.now();

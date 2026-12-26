@@ -116,6 +116,32 @@ KBO 개막전 예매 일정
     expect(parse('내일 8시 인터파크 뮤지컬 예매 오픈!!').title, '뮤지컬');
   });
 
+  test('머리말이 아니라 공연 이름을 제목으로 삼는다', () {
+    String? title(String head) =>
+        parse('$head\n별빛밴드 겨울 콘서트\n티켓 오픈: 1월 8일 오후 8시').title;
+    for (final head in [
+      '[티켓오픈 안내]',
+      '[티켓 오픈 안내]',
+      '【티켓오픈안내】',
+      '<선예매 안내>',
+      '《티켓 오픈 일정 공지》',
+      '★티켓오픈공지★',
+      '📢 예매 안내드립니다.',
+      '[공지]',
+    ]) {
+      expect(title(head), '별빛밴드 겨울 콘서트', reason: head);
+    }
+  });
+
+  test('괄호와 꾸밈을 벗긴 이름', () {
+    String? title(String head) => parse('$head\n티켓 오픈: 1월 8일 오후 8시').title;
+    expect(title('[별빛밴드 겨울 콘서트]'), '별빛밴드 겨울 콘서트');
+    expect(title('[티켓오픈안내] 별빛밴드 겨울 콘서트'), '별빛밴드 겨울 콘서트');
+    expect(title('[단독판매] [서울] 별빛밴드 겨울 콘서트 티켓오픈 안내'), '별빛밴드 겨울 콘서트');
+    expect(title('✨ 2027 별빛밴드 겨울 콘서트 ✨'), '별빛밴드 겨울 콘서트');
+    expect(title('뮤지컬 〈겨울 정원〉 1차 티켓오픈 안내'), contains('겨울 정원'));
+  });
+
   test('빈 글은 빈 결과', () {
     expect(parse('').isEmpty, isTrue);
     expect(parse('ㅎㅎ').openings, isEmpty);
