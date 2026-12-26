@@ -51,6 +51,13 @@ void main() {
             lessThan(stage.device.size.height - keyboard - 12),
             reason: '입력 칸이 키보드에 가리면 안 됩니다');
       }
+      expect(
+          tester
+              .widget<EditableText>(find.byType(EditableText))
+              .focusNode
+              .hasFocus,
+          isTrue,
+          reason: '${i + 1}번째 문제도 칸을 누르지 않고 바로 적을 수 있어야 합니다');
       final painter = tester
           .widgetList<CustomPaint>(find.byType(CustomPaint))
           .map((w) => w.painter)

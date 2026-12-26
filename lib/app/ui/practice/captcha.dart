@@ -121,6 +121,13 @@ class _CaptchaPadState extends State<CaptchaPad>
       ]);
 
   @override
+  void initState() {
+    super.initState();
+    // 앞 문제의 칸이 초점을 쥔 채 사라지므로 autofocus로는 이어받지 못합니다.
+    _focus.requestFocus();
+  }
+
+  @override
   void dispose() {
     _shake.dispose();
     _input.dispose();
@@ -200,7 +207,6 @@ class _CaptchaPadState extends State<CaptchaPad>
                 child: TextField(
                   controller: _input,
                   focusNode: _focus,
-                  autofocus: true,
                   autocorrect: false,
                   enableSuggestions: false,
                   keyboardAppearance: Brightness.dark,

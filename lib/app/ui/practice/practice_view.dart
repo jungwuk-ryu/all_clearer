@@ -226,10 +226,12 @@ class _HandCard extends StatelessWidget {
                             vertical: 18 + (box.maxHeight - 92) * .12),
                         child: CustomPaint(painter: TrendPainter(history)),
                       )
-                    : Center(
+                    // 높은 칸에서는 해가 글까지 튀어 오르지 않게 낮춥니다.
+                    : Align(
+                        alignment: Alignment.bottomCenter,
                         child: BouncingSun(
                           width: 200 + (box.maxHeight - 92) * .8,
-                          height: box.maxHeight,
+                          height: 92 + (box.maxHeight - 92) * .56,
                         ),
                       ),
               ),
