@@ -51,6 +51,12 @@ void main() {
     await tester.enterText(find.byType(EditableText).last, 'ㅅㄱㅅㅊ');
     await stage.run(const Duration(milliseconds: 400));
     await stage.shoot('54-site-search');
+
+    // 닫힌 옛 주소를 붙여넣으면 지금 주소를 권합니다.
+    await tester.enterText(find.byType(EditableText).last,
+        'https://tickets.interpark.com/goods/26012345');
+    await stage.run(const Duration(milliseconds: 400));
+    expect(find.text('nol.yanolja.com'), findsOneWidget);
     await stage.close();
   });
 }
