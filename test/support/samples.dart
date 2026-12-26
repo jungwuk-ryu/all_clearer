@@ -24,7 +24,7 @@ void fillWorld(FakeWorld world) {
     ..saveTicket(concertTicket(kst(2027, 1, 5, 20).epochUs))
     ..saveTicket(Ticket(
       id: 't2',
-      title: '챔피언스리그 4강 1차전',
+      title: '프로농구 챔프전 1차전',
       source: const SiteSource('www.ticketlink.co.kr'),
       opening: OnceOpening.at(kst(2027, 1, 6, 11)),
       category: TicketCategory.sports,

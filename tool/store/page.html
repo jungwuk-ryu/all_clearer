@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<!-- build.js가 여는 그림판입니다. 지평선 하나가 모든 장을 가로지릅니다. -->
+<style>
+  @font-face { font-family: Sans; src: url(../../assets/fonts/AllClearSans.ttf); font-weight: 45 920; }
+  @font-face { font-family: Digits; src: url(../../assets/fonts/AllClearDigits.ttf); font-weight: 100 1000; font-stretch: 25% 151%; }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: #0b0c12; overflow: hidden; font-family: Sans; }
+  #art { position: relative; overflow: hidden; }
+  canvas { position: absolute; inset: 0; }
+  .words { position: absolute; color: #fff; word-break: keep-all; }
+  .words.ink { color: #0b0c12; }
+  h1 { font-weight: 780; letter-spacing: -.034em; line-height: 1.2; white-space: pre-line; }
+  p { font-weight: 520; letter-spacing: -.012em; line-height: 1.5; opacity: .74; white-space: pre-line; }
+  .device { position: absolute; background: #050609; box-shadow: 0 0 0 1px #ffffff2e inset, 0 0 0 1px #00000066; }
+  .device > .screen { position: absolute; overflow: hidden; background: #0b0c12; }
+  .device img { position: absolute; width: 100%; height: 100%; display: block; }
+  .bar { position: absolute; left: 0; right: 0; top: 0; display: flex; justify-content: space-between; font: 640 17px Digits; letter-spacing: -.01em; }
+  .bar svg { display: block; height: 13px; }
+  .island { position: absolute; background: #000; border-radius: 99px; left: 50%; transform: translateX(-50%); }
+  .float { position: absolute; overflow: hidden; box-shadow: 0 0 0 1px #ffffff29; }
+  .float img { display: block; width: 100%; height: 100%; }
+  .stub { position: absolute; }
+  .stub img { position: absolute; width: 100%; }
+  .shadow { position: absolute; inset: auto; }
+  .folded { position: absolute; }
+  .half { position: absolute; overflow: hidden; backface-visibility: hidden; }
+  .shade { position: absolute; inset: 0; }
+  /* 특정 예매처가 아닌, 꾸며 낸 예매 페이지입니다. */
+  .shop { position: absolute; inset: 0; background: #fff; color: #11131b; padding: 74px 22px 0; }
+  .shop .poster { height: 140px; border-radius: 18px; background: radial-gradient(circle at 50% 78%, #fff6d8 0 34px, transparent 35px), linear-gradient(#2b2f77, #6f58c9 52%, #f3a8a5 78%, #2a2560 78.4%, #191641); }
+  .shop h2 { font-size: 23px; font-weight: 740; letter-spacing: -.03em; margin: 20px 0 6px; }
+  .shop dl { display: grid; grid-template-columns: 62px 1fr; gap: 9px 0; font-size: 14.5px; font-weight: 520; margin-top: 16px; color: #596075; }
+  .shop dd { margin: 0; color: #11131b; }
+  .shop .days { display: flex; gap: 8px; margin-top: 24px; }
+  .shop .days span { flex: 1; text-align: center; font-size: 14px; font-weight: 620; padding: 13px 0; border-radius: 13px; background: #f1f2f7; }
+  .shop .days span.on { background: #11131b; color: #fff; }
+  .shop .buy { position: absolute; left: 22px; right: 22px; bottom: 46px; height: 58px; border-radius: 17px; background: #d9dce6; color: #8e95ab; display: grid; place-items: center; font-size: 17px; font-weight: 700; }
+</style>
+<div id="art"></div>
+<script>
+const FRAG = `
+precision highp float;
+uniform vec2 uSize; uniform float uLine; uniform float uFrom; uniform float uTo;
+uniform vec2 uEnergy; uniform vec2 uFlood; uniform float uDome;
+vec3 beam(float x) {
+  vec3 a = vec3(.133,.827,.961), b = vec3(.310,.420,.941), c = vec3(.545,.424,.949), d = vec3(.900,.640,.700);
+  x = clamp(x, 0., 1.) * 3.;
+  if (x < 1.) return mix(a, b, smoothstep(0., 1., x));
+  if (x < 2.) return mix(b, c, smoothstep(0., 1., x - 1.));
+  return mix(c, d, smoothstep(0., 1., x - 2.));
+}
+float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+void main() {
+  vec2 p = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y) / uSize;
+  float g = mix(uFrom, uTo, p.x);
+  float energy = mix(uEnergy.x, uEnergy.y, p.x);
+  float flood = mix(uFlood.x, uFlood.y, smoothstep(0., 1., p.x));
+  float d = p.y - uLine;
+  vec3 color = beam(g);
+  float cx = p.x - .5;
+  float dome = mix(1., exp(-cx * cx / .16), uDome);
+  float reach = mix(.07, .50, energy) * (.35 + .65 * dome);
+  float above = exp(-pow(max(-d, 0.) / reach, 1.18));
+  float below = exp(-max(d, 0.) / (.04 + .09 * energy)) * .5;
+  float light = (d < 0. ? above : below) * (.35 + .65 * dome) * mix(.30, .86, energy);
+  vec3 ink = vec3(.043, .047, .071);
+  vec3 result = ink * (1. - .75 * light) + color * light;
+  float px = abs(p.y - uLine) * uSize.y / 3.;
+  result += mix(color, vec3(1.), .62) * exp(-px * px / 2.6) * mix(.5, .95, energy) * mix(1., smoothstep(.56, .2, abs(cx)), uDome);
+  vec3 dawn = mix(color, vec3(1.), .20 + .28 * (1. - p.y));
+  result = mix(result, dawn, clamp(flood * 1.6 - abs(d) * .55, 0., 1.) * step(.001, flood) * .96);
+  gl_FragColor = vec4(clamp(result + (hash(gl_FragCoord.xy) - .5) / 140., 0., 1.), 1.);
+}`;
+
+function sky(el, w, h, dpr, o) {
+  const canvas = document.createElement('canvas');
+  canvas.width = w * dpr; canvas.height = h * dpr;
+  canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
+  el.append(canvas);
+  const gl = canvas.getContext('webgl', { preserveDrawingBuffer: true });
+  const program = gl.createProgram();
+  for (const [type, source] of [[gl.VERTEX_SHADER, 'attribute vec2 a; void main(){gl_Position=vec4(a,0.,1.);}'], [gl.FRAGMENT_SHADER, FRAG]]) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source); gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
+    gl.attachShader(program, shader);
+  }
+  gl.linkProgram(program); gl.useProgram(program);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  const at = (name) => gl.getUniformLocation(program, name);
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.uniform2f(at('uSize'), canvas.width, canvas.height);
+  gl.uniform1f(at('uLine'), o.line / h);
+  gl.uniform1f(at('uFrom'), o.from ?? 0); gl.uniform1f(at('uTo'), o.to ?? 1);
+  gl.uniform2f(at('uEnergy'), ...(o.energy ?? [.6, .6]));
+  gl.uniform2f(at('uFlood'), ...(o.flood ?? [0, 0]));
+  gl.uniform1f(at('uDome'), o.dome ?? 0);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+
+const box = (el, x, y, w, h) => Object.assign(el.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
+const make = (parent, cls, html = '') => { const el = document.createElement('div'); el.className = cls; el.innerHTML = html; parent.append(el); return el; };
+
+const STATUS = (color) => `<span>7:59</span><svg viewBox="0 0 78 14" fill="${color}">
+  <rect x="0" y="9" width="3.4" height="5" rx="1"/><rect x="5.2" y="6.4" width="3.4" height="7.6" rx="1"/>
+  <rect x="10.4" y="3.4" width="3.4" height="10.6" rx="1"/><rect x="15.6" y="0" width="3.4" height="14" rx="1"/>
+  <g fill="none" stroke="${color}" stroke-width="2.3"><path d="M26.4 5.300a12.2 12.2 0 0 1 17.2 0M29.9 8.800a7.2 7.2 0 0 1 10.2 0"/></g>
+  <circle cx="35" cy="12.2" r="1.8"/>
+  <rect x="51.5" y="1" width="22" height="12" rx="3.7" fill="none" stroke="${color}" stroke-opacity=".45"/>
+  <rect x="53" y="2.5" width="19" height="9" rx="2.4"/><path d="M75 5v4a2.2 2.2 0 0 0 0-4Z" fill-opacity=".5"/></svg>`;
+
+/// 그림자는 캔버스에 따로 그립니다. CSS의 큰 그림자는 타일 경계에서 끊겨 보입니다.
+function shadow(el, x, y, w, h, radius, { dy, blur, alpha }) {
+  const pad = blur * 1.6 + dy, dpr = devicePixelRatio, far = 20000;
+  const canvas = document.createElement('canvas');
+  canvas.className = 'shadow';
+  canvas.width = (w + pad * 2) * dpr; canvas.height = (h + pad * 2) * dpr;
+  box(canvas, x - pad, y - pad, w + pad * 2, h + pad * 2);
+  el.append(canvas);
+  const c = canvas.getContext('2d');
+  Object.assign(c, { shadowColor: `rgba(6,7,12,${alpha})`, shadowBlur: blur * dpr, shadowOffsetX: far, shadowOffsetY: dy * dpr });
+  c.beginPath();
+  c.roundRect(pad * dpr - far, pad * dpr, w * dpr, h * dpr, radius * dpr);
+  c.fill();
+}
+
+/// 반쯤 접은 기기. 접힌 자리에서 둘로 나눠 기울입니다.
+/// fold: {axis: 'row'|'column', at: 접힌 자리(pt), tilt: [앞, 뒤]}, line: 지평선(pt)
+function folded(el, o) {
+  const s = o.w / o.size[0], b = (o.bezel ?? 11) * s;
+  const W = o.w + b * 2, H = o.size[1] * s + b * 2;
+  const row = o.fold.axis === 'row', at = o.fold.at * s + b, level = o.line * s + b;
+  const stage = make(el, 'folded');
+  box(stage, o.x - b, o.y - b, W, H);
+  Object.assign(stage.style, { perspective: Math.max(W, H) * 2.8 + 'px', perspectiveOrigin: `50% ${level}px` });
+  for (const i of [0, 1]) {
+    const start = i ? at : 0, size = i ? (row ? H : W) - at : at;
+    const half = make(stage, 'half');
+    box(half, row ? 0 : start, row ? start : 0, row ? W : size, row ? size : H);
+    half.style.transformOrigin = row ? `50% ${i ? '0' : '100%'}` : `${i ? '0' : '100%'} ${level}px`;
+    half.style.transform = `rotate${row ? 'X' : 'Y'}(${o.fold.tilt[i]}deg)`;
+    device(half, { ...o, x: b - (row ? 0 : start), y: b - (row ? start : 0), fold: null, flat: true });
+    const toward = row ? (i ? 'bottom' : 'top') : (i ? 'right' : 'left');
+    make(half, 'shade').style.background = `linear-gradient(to ${toward}, rgba(0,0,0,${o.fold.shade[i]}), transparent 70%)`;
+  }
+}
+
+/// o: {src, x, y, w, size:[pt,pt], radius, bezel, status:'light'|'dark', shop, fold}
+function device(el, o) {
+  if (o.fold) return folded(el, o);
+  const [pw, ph] = o.size, s = o.w / pw, b = (o.bezel ?? 11) * s;
+  if (!o.flat) shadow(el, o.x - b, o.y - b, o.w + b * 2, ph * s + b * 2, (o.radius + (o.bezel ?? 11)) * s, { dy: 30, blur: 74, alpha: .5 });
+  const body = make(el, 'device');
+  box(body, o.x - b, o.y - b, o.w + b * 2, ph * s + b * 2);
+  body.style.borderRadius = (o.radius + (o.bezel ?? 11)) * s + 'px';
+  const screen = make(body, 'screen');
+  box(screen, b, b, o.w, ph * s);
+  screen.style.borderRadius = o.radius * s + 'px';
+  if (o.shop) {
+    const page = make(screen, 'shop', `<div class="poster"></div><h2>별빛밴드 겨울 콘서트</h2>
+      <dl><dt>장소</dt><dd>한강 돔</dd><dt>오픈</dt><dd>1월 5일 (화) 오후 8시</dd></dl>
+      <div class="days"><span class="on">2. 20 토</span><span>2. 21 일</span></div><div class="buy">오후 8시 오픈 예정</div>`);
+    Object.assign(page.style, { width: pw + 'px', height: ph + 'px', transform: `scale(${s})`, transformOrigin: '0 0', inset: 'auto', left: 0, top: 0 });
+  } else {
+    screen.insertAdjacentHTML('beforeend', `<img src="${o.src}">`);
+  }
+  if (o.status) {
+    const color = o.status === 'dark' ? '#0b0c12' : '#fff';
+    const bar = make(screen, 'bar', STATUS(color));
+    Object.assign(bar.style, { color, width: pw + 'px', padding: '21px 34px 0 52px', transform: `scale(${s})`, transformOrigin: '0 0' });
+    const island = make(screen, 'island');
+    Object.assign(island.style, { top: 13 * s + 'px', width: 124 * s + 'px', height: 36 * s + 'px' });
+  }
+  return body;
+}
+
+window.draw = async (o) => {
+  const art = document.getElementById('art');
+  art.replaceChildren();
+  Object.assign(art.style, { width: o.w + 'px', height: o.h + 'px' });
+  sky(art, o.w, o.h, devicePixelRatio, o.sky);
+  for (const w of o.words ?? []) {
+    const el = make(art, 'words' + (w.ink ? ' ink' : ''), `<h1 style="font-size:${w.size}px">${w.title}</h1>` + (w.note ? `<p style="font-size:${w.noteSize ?? w.size * .4}px;margin-top:${w.size * .34}px">${w.note}</p>` : ''));
+    Object.assign(el.style, { left: w.x + 'px', top: w.y + 'px', width: w.w + 'px', textAlign: w.align ?? 'left' });
+  }
+  for (const d of o.devices ?? []) device(art, d);
+  for (const f of o.floats ?? []) {
+    shadow(art, f.x, f.y, f.w, f.h, f.radius, { dy: 22, blur: 60, alpha: .42 });
+    const el = make(art, 'float', `<img src="${f.src}">`);
+    box(el, f.x, f.y, f.w, f.h); el.style.borderRadius = f.radius + 'px';
+  }
+  for (const s of o.stubs ?? []) {
+    // 카드는 360×480 그림의 한가운데에 놓여 있습니다.
+    const el = make(art, 'stub'), k = s.w / 360;
+    box(el, s.x, s.y, s.w, 480 * k);
+    el.style.transform = `rotate(${s.turn ?? 0}deg)`;
+    shadow(el, 30 * k, 36 * k, 300 * k, 408 * k, 24 * k, { dy: 16, blur: 46, alpha: .4 });
+    el.insertAdjacentHTML('beforeend', `<img src="${s.src}">`);
+  }
+  await document.fonts.ready;
+  await Promise.all([...document.images].map((i) => i.decode()));
+};
+</script>
+</html>

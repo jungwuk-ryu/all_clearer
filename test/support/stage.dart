@@ -135,7 +135,9 @@ class Stage {
   final Device device;
   final _boundary = GlobalKey();
 
-  static const _ratio = 2.0;
+  /// 사진의 배율.
+  static final _ratio =
+      double.parse(Platform.environment['SHOT_RATIO'] ?? '2');
 
   /// 사진을 남길 폴더. 비어 있으면 그려지는지만 확인합니다.
   static final String? _out = Platform.environment['SHOT_DIR'];
@@ -176,10 +178,7 @@ class Stage {
     addTearDown(view.reset);
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
     final stage = Stage._(tester, fake, device);
-    await tester.pumpWidget(RepaintBoundary(
-      key: stage._boundary,
-      child: AllClearApp(services: fake.services),
-    ));
+    await tester.pumpWidget(stage.frame(AllClearApp(services: fake.services)));
     await stage.run(const Duration(milliseconds: 900));
     return stage;
   }
@@ -190,6 +189,9 @@ class Stage {
         right: e.right * _ratio,
         bottom: e.bottom * _ratio,
       );
+
+  /// 사진에 담길 화면.
+  Widget frame(Widget child) => RepaintBoundary(key: _boundary, child: child);
 
   BuildContext get context =>
       tester.element(find.byType(Navigator).first);
