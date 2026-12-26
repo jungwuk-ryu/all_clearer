@@ -90,7 +90,11 @@ class DrillGeometry {
         size: size,
         lineY: lineY,
         scene: Rect.fromLTRB(left, top, end - 24, lineY),
-        words: Rect.fromLTRB(start + 24, pad.top + 20, right, bottom),
+        // 눕힌 휴대폰은 높이가 빠듯하므로 글을 위아래 끝까지 놓습니다.
+        words: layout.isBook
+            ? Rect.fromLTRB(start + 24, pad.top + 20, right, bottom)
+            : Rect.fromLTRB(start + 24, pad.top + 10, right,
+                size.height - math.max(pad.bottom, 12)),
         beside: true,
       );
     }

@@ -193,6 +193,9 @@ class TicketStage extends StatefulWidget {
 
 class _TicketStageState extends State<TicketStage>
     with TickerProviderStateMixin, FrameClockMixin {
+  static const _low = 258.0;
+  static const _high = 330.0;
+
   final _digits = DigitCanvas();
   late final _horizon = HorizonState(energy: widget.energy ?? .3);
   late final _countdown = PlainCountdown(
@@ -226,8 +229,14 @@ class _TicketStageState extends State<TicketStage>
   @override
   Widget build(BuildContext context) {
     final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.5);
+    // 가로로 든 휴대폰처럼 낮은 창에서는 제목 아래에 카드가 다 들어올 만큼만 키웁니다.
+    final room = MediaQuery.sizeOf(context).height -
+        MediaQuery.viewPaddingOf(context).vertical -
+        90;
+    final most = room.clamp(_low, _high);
     return LayoutBuilder(builder: (context, box) {
-      final height = (box.maxWidth * .74).clamp(258.0, 330.0) + 60 * (scale - 1);
+      final height =
+          (box.maxWidth * .74).clamp(_low, most) + 60 * (scale - 1);
       final cut = height - 92 * scale;
       return Container(
         height: height,

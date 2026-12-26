@@ -28,6 +28,8 @@ void main() {
           reason: '$name $label');
     }
 
+    expect(stage.digits.top, greaterThanOrEqualTo(g.header.bottom),
+        reason: '$name 숫자가 제목을 덮지 않는다');
     expect(g.clock.bottom, lessThan(stage.lineY), reason: '$name 시각은 선 위');
     expect(stage.digits.bottom, lessThanOrEqualTo(g.clock.top),
         reason: '$name 숫자와 시각');
@@ -87,6 +89,23 @@ void main() {
       final compact = g.panel.height < ResultPanel.height;
       expect(g.panel.height, greaterThanOrEqualTo(compact ? 176 : 0),
           reason: d.name);
+    }
+  });
+
+  test('휴대폰을 어떻게 눕혀도 숫자가 크고 버튼이 다 보인다', () {
+    // 폭 360~440dp인 휴대폰을 가로로. 상태 막대와 내비게이션 버튼이 어디에 있든.
+    for (var h = 360.0; h <= 440; h += 4) {
+      for (final top in [0.0, 24.0, 32.0]) {
+        for (final sides in const [(0.0, 48.0), (48.0, 32.0), (59.0, 59.0)]) {
+          final size = Size(h * 2.17, h);
+          final pad = EdgeInsets.fromLTRB(sides.$1, top, sides.$2, 0);
+          final name = '${size.width.round()}×${h.round()} $pad';
+          check(name, size, pad);
+          final g = LiveGeometry.of(size, pad);
+          expect(g.stage.digits.height, greaterThan(130), reason: name);
+          expect(g.panel.height, greaterThanOrEqualTo(174), reason: name);
+        }
+      }
     }
   });
 }

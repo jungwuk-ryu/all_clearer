@@ -13,6 +13,7 @@ class LiveGeometry {
   const LiveGeometry({
     required this.stage,
     required this.header,
+    required this.flat,
     required this.titleWidth,
     required this.clock,
     required this.panel,
@@ -26,7 +27,11 @@ class LiveGeometry {
   /// 위쪽 버튼과 제목.
   final Rect header;
 
-  /// 제목이 뻗을 수 있는 폭. 버튼은 화면 끝까지 가지만 제목은 숫자 위에만 둡니다.
+  /// 제목을 버튼 줄에 나란히 놓을지. 낮은 창에서는 그렇게 아낀 높이를 숫자에 줍니다.
+  final bool flat;
+
+  /// 제목을 버튼 아래에 놓을 때 뻗을 수 있는 폭. 버튼은 화면 끝까지 가지만 제목은
+  /// 숫자 위에만 둡니다.
   final double titleWidth;
 
   /// 숫자 아래의 서버 시각.
@@ -58,6 +63,9 @@ class LiveGeometry {
 
   static const _page = 20.0;
   static const _headerHeight = 126.0;
+
+  /// 제목이 버튼 줄로 올라왔을 때의 머리글.
+  static const _flatHeight = 46.0;
 
   /// 조작 영역이 옆에 있을 때, 그 위를 지나가는 버튼 줄의 높이.
   static const _barHeight = 60.0;
@@ -101,13 +109,22 @@ class LiveGeometry {
         (size.width >= 680 || size.height < 560);
     if (beside) {
       final width = (size.width * .36).clamp(264.0, 360.0);
-      final lineY = size.height * (size.height < 560 ? .78 : .70);
+      final flat = size.height < 560;
+      // 낮은 창에서는 결과를 묻는 버튼까지 들어갈 만큼 선을 내리되, 마지막 10초의
+      // 한 줄이 설 자리는 남깁니다.
+      final lineY = flat
+          ? math.max(
+              size.height * .78, math.min(top + 246, size.height - 74))
+          : size.height * .70;
       return _build(
         stageBox: Rect.fromLTRB(left, top, right - width - 24, bottom),
         lineY: lineY,
-        panel: Rect.fromLTRB(right - width, top + _barHeight, right,
-            lineY - (size.height < 560 ? 14 : _aboveLine)),
+        panel: flat
+            ? Rect.fromLTRB(right - width, top + 56, right, lineY - 14)
+            : Rect.fromLTRB(
+                right - width, top + _barHeight, right, lineY - _aboveLine),
         side: true,
+        flat: flat,
         headerRight: right,
         // 마지막 10초에는 조작 영역이 사라지므로 숫자가 화면 한가운데로 옵니다.
         finale: Rect.fromLTRB(left, top, right, bottom),
@@ -128,22 +145,27 @@ class LiveGeometry {
     required double lineY,
     required Rect panel,
     required bool side,
+    bool flat = false,
     double? headerRight,
     Rect? finale,
   }) {
     final last = finale ?? stageBox;
-    final header = Rect.fromLTRB(stageBox.left, stageBox.top,
-        headerRight ?? stageBox.right, stageBox.top + _headerHeight);
     final room = lineY - stageBox.top;
-    // 아주 납작한 창에서는 제목 아래 공간이 모자라므로 숫자가 제목 옆까지 올라옵니다.
-    final under = room > 250 ? header.bottom + 6 : stageBox.top + 46;
-    final gap = room > 250 ? 30.0 : 16.0;
+    final low = flat || room <= 250;
+    final header = Rect.fromLTRB(
+        stageBox.left,
+        stageBox.top,
+        headerRight ?? stageBox.right,
+        stageBox.top + (low ? _flatHeight : _headerHeight));
+    final under = header.bottom + (low ? 10 : 6);
+    final gap = low ? 16.0 : 30.0;
     final clock = Rect.fromLTRB(
         stageBox.left, lineY - gap - 24, stageBox.right, lineY - gap);
     final bounce = (room * .24).clamp(40.0, 128.0);
     final radius = (room * .022).clamp(7.0, 13.0);
     return LiveGeometry(
       header: header,
+      flat: low,
       titleWidth: stageBox.width,
       clock: clock,
       panel: panel,

@@ -213,7 +213,7 @@ class _LiveViewState extends State<LiveView>
           rect: g.header,
           child: calm(_Header(
             session: session,
-            titleWidth: g.titleWidth,
+            titleWidth: g.flat ? null : g.titleWidth,
             onClose: widget.onClose,
             onExpand: widget.onExpand,
             onPip: session.services.pip.isSupported ? _pip : null,
@@ -240,6 +240,7 @@ class _LiveViewState extends State<LiveView>
                           compact: g.panel.height < ResultPanel.height)
                       : LivePanel(
                           session: session,
+                          compact: g.panel.height < LivePanel.height,
                           onOpen: _openSite,
                           onOpenBeside: _canSplit(context)
                               ? () => _openSite(beside: true)
@@ -324,7 +325,9 @@ class _Header extends StatelessWidget {
   });
 
   final LiveSession session;
-  final double titleWidth;
+
+  /// 버튼 아래에 놓는 제목의 폭. null이면 제목을 버튼 줄에 나란히 놓습니다.
+  final double? titleWidth;
   final VoidCallback? onClose;
   final VoidCallback? onExpand;
   final VoidCallback? onPip;
@@ -349,7 +352,13 @@ class _Header extends StatelessWidget {
               if (onExpand != null)
                 GlassIconButton(AppIcons.expand,
                     label: '크게 보기', onTap: onExpand),
-              const Spacer(),
+              const SizedBox(width: 12),
+              Expanded(
+                child: titleWidth == null
+                    ? _title(colors, ticket, when, AppText.heading, gap: 1)
+                    : const SizedBox.shrink(),
+              ),
+              const SizedBox(width: 12),
               if (onPip != null)
                 ValueListenableBuilder(
                   valueListenable: session.services.pip.active,
@@ -374,17 +383,21 @@ class _Header extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 16),
-          SizedBox(
-            width: titleWidth,
-            child: _title(colors, ticket, when),
-          ),
+          if (titleWidth != null) ...[
+            const SizedBox(height: 16),
+            SizedBox(
+              width: titleWidth,
+              child: _title(colors, ticket, when, AppText.title),
+            ),
+          ],
         ],
       ),
     );
   }
 
-  Widget _title(AppColors colors, Ticket ticket, String when) => Column(
+  Widget _title(AppColors colors, Ticket ticket, String when, TextStyle style,
+          {double gap = 4}) =>
+      Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
@@ -401,14 +414,14 @@ class _Header extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 4),
+          SizedBox(height: gap),
           Semantics(
             header: true,
             child: Text(
               ticket.displayTitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: AppText.title.copyWith(color: colors.text),
+              style: style.copyWith(color: colors.text),
             ),
           ),
         ],

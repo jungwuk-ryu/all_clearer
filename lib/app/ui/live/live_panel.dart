@@ -22,9 +22,16 @@ class LivePanel extends StatelessWidget {
     required this.session,
     required this.onOpen,
     this.onOpenBeside,
+    this.compact = false,
   });
 
+  /// 여유 있게 놓았을 때의 높이.
+  static const height = 196.0;
+
   final LiveSession session;
+
+  /// [height]보다 낮은 자리에서 간격을 좁혀 다 보이게 합니다.
+  final bool compact;
 
   /// 예매 페이지로 가기.
   final VoidCallback onOpen;
@@ -32,12 +39,20 @@ class LivePanel extends StatelessWidget {
   /// 화면을 나눠 예매 페이지를 옆에 띄우기. 그럴 수 있는 넓은 화면에서만 있습니다.
   final VoidCallback? onOpenBeside;
 
+  /// 게이지의 설명이 한 줄에 들어가지 않는 폭. 반쯤 접은 화면의 한쪽 칸이 이렇습니다.
+  static const _narrow = 270.0;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+      builder: (context, box) =>
+          _content(context, narrow: box.maxWidth < _narrow));
+
+  Widget _content(BuildContext context, {required bool narrow}) {
     final services = session.services;
     final settings = services.store.settings;
     final ticket = session.ticket;
     void change(Settings next) => services.store.settings = next;
+    final gap = SizedBox(height: compact ? 8 : 14);
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -46,7 +61,10 @@ class LivePanel extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(child: SyncGauge(session: session)),
+              Expanded(
+                child: SyncGauge(
+                    session: session, compact: compact, narrow: narrow),
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Gauge(
@@ -56,6 +74,8 @@ class LivePanel extends StatelessWidget {
                               ticket.nudgeUs == 0
                           ? '기본'
                           : signedText(session.golden.beatUs),
+                  compact: compact,
+                  narrow: narrow,
                   label: '골든 타이밍',
                   color: Beam.colors[2],
                   onTap: () => showAppSheet<void>(context,
@@ -67,6 +87,8 @@ class LivePanel extends StatelessWidget {
                 child: ticket.opening.repeats
                     ? Gauge(
                         value: targetShort(ticket.opening as RepeatOpening),
+                        compact: compact,
+                        narrow: narrow,
                         label: '목표 시각',
                         color: Beam.colors[3],
                         onTap: () => showAppSheet<void>(context,
@@ -74,6 +96,8 @@ class LivePanel extends StatelessWidget {
                       )
                     : Gauge(
                         value: '${ticket.doneCount}/${ticket.checklist.length}',
+                        compact: compact,
+                        narrow: narrow,
                         label: '오픈 준비',
                         color: ticket.doneCount == ticket.checklist.length
                             ? AppColors.dark.ready
@@ -85,7 +109,7 @@ class LivePanel extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 14),
+        gap,
         if (ticket.link != null) ...[
           Row(
             spacing: 8,
@@ -98,7 +122,7 @@ class LivePanel extends StatelessWidget {
                   onTap: onOpen,
                 ),
               ),
-              if (onOpenBeside != null)
+              if (onOpenBeside != null && !narrow)
                 GlassIconButton(
                   AppIcons.split,
                   label: '예매 페이지를 옆에 나란히 열기',
@@ -107,7 +131,7 @@ class LivePanel extends StatelessWidget {
                 ),
             ],
           ),
-          const SizedBox(height: 14),
+          gap,
         ],
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -173,6 +197,8 @@ class Gauge extends StatelessWidget {
     required this.color,
     required this.onTap,
     this.busy = false,
+    this.compact = false,
+    this.narrow = false,
   });
 
   final String value;
@@ -180,6 +206,10 @@ class Gauge extends StatelessWidget {
   final Color color;
   final VoidCallback? onTap;
   final bool busy;
+  final bool compact;
+
+  /// 설명을 줄이는 대신 두 줄로 나눌지.
+  final bool narrow;
 
   @override
   Widget build(BuildContext context) {
@@ -188,7 +218,8 @@ class Gauge extends StatelessWidget {
       onTap: onTap,
       label: '$label $value',
       child: Container(
-        padding: const EdgeInsets.fromLTRB(14, 13, 10, 12),
+        padding: EdgeInsets.fromLTRB(
+            narrow ? 12 : 14, compact ? 9 : 13, 10, compact ? 8 : 12),
         decoration: ShapeDecoration(
           color: const Color(0x14FFFFFF),
           shape: RoundedSuperellipseBorder(
@@ -220,8 +251,8 @@ class Gauge extends StatelessWidget {
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
                     child: Text(
-                      label,
-                      maxLines: 1,
+                      narrow ? label.replaceFirst(' ', '\n') : label,
+                      maxLines: narrow ? 2 : 1,
                       style: AppText.tiny.copyWith(color: colors.textDim),
                     ),
                   ),
@@ -290,9 +321,16 @@ class _DotState extends State<_Dot> with SingleTickerProviderStateMixin {
 
 /// 시계가 얼마나 정확한지 보여주는 계기. 재는 동안에는 오차가 좁혀지는 것이 보입니다.
 class SyncGauge extends StatelessWidget {
-  const SyncGauge({super.key, required this.session});
+  const SyncGauge({
+    super.key,
+    required this.session,
+    this.compact = false,
+    this.narrow = false,
+  });
 
   final LiveSession session;
+  final bool compact;
+  final bool narrow;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -323,6 +361,8 @@ class SyncGauge extends StatelessWidget {
             value: value,
             label: label,
             busy: state.isMeasuring,
+            compact: compact,
+            narrow: narrow,
             color: state.borrowsStandard && !state.isMeasuring
                 ? colors.ready
                 : verdictColor(result, colors, measuring: state.isMeasuring),
