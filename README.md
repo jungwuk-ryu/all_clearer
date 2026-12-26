@@ -71,7 +71,7 @@ Flutter 3.50 이상이 필요합니다. iOS와 macOS는 Swift Package Manager만
 | `lib/app/privates/my_ad_unit_ids.dart` | `AdUnitIds`를 구현한 `MyAdUnitIds` |
 | `lib/app/privates/firebase_function_helper.dart` | 중계 함수의 주소를 돌려주는 `FirebaseFunctionHelper` |
 | `android/app/google-services.json` | 없으면 Firebase 없이 빌드됩니다 |
-| `ios/Runner/GoogleService-Info.plist` | |
+| `ios/Runner/GoogleService-Info.plist` | Firebase 콘솔에서 받습니다. 없으면 iOS 빌드가 멈춥니다 |
 | `android/key.properties` | 스토어에 올릴 때만. 없으면 디버그 키로 서명합니다 |
 
 <details>
@@ -108,6 +108,16 @@ DEVICE=duo-half flutter test test/ui   # 다른 기기 모양으로 훑기
 ```
 
 `DEVICE`에는 `phone`, `small`, `landscape`, `tablet`, `tablet-tall`, `duo-closed`, `duo-open`, `duo-half`, `fold-open`, `fold-tent`, `flip-tent`를 쓸 수 있습니다. `SHOT_DIR`을 주면 화면마다 사진을 남깁니다.
+
+### 스토어에 올리기 전에
+
+```bash
+flutter build appbundle            # Android
+flutter build ipa                  # iOS
+flutter run --release              # 올리기 전에 실제 기기에서 한 번
+```
+
+릴리스 빌드는 쓰지 않는다고 본 코드와 그림을 지웁니다. 그래서 개발할 때는 멀쩡하던 앱이 릴리스에서만 죽거나 알림을 띄우지 못할 수 있습니다. 라이브러리를 올렸다면 꼭 `--release`로 열어 티켓을 하나 만들고, 알림이 오는지까지 확인하세요.
 
 ### 웹의 중계 함수
 
