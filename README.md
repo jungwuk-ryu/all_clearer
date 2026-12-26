@@ -52,6 +52,7 @@
 
 - iPhone, iPad, iPhone Duo, 갤럭시 폴드와 플립, 웹, macOS, Windows, Linux
 - 반쯤 접어 세우면 접힌 자리가 그대로 지평선이 됩니다.
+- 펼친 폴드와 갤럭시 탭에서는 화면을 나눠, 카운트다운 바로 옆에 예매 페이지를 띄울 수 있습니다(Android 12L 이상).
 
 대신 눌러 주는 기능은 없습니다.
 
@@ -107,7 +108,7 @@ flutter test                       # 단위 시험과 화면 훑기
 DEVICE=duo-half flutter test test/ui   # 다른 기기 모양으로 훑기
 ```
 
-`DEVICE`에는 `phone`, `small`, `landscape`, `tablet`, `tablet-tall`, `duo-closed`, `duo-open`, `duo-half`, `fold-open`, `fold-tent`, `flip-tent`를 쓸 수 있습니다. `SHOT_DIR`을 주면 화면마다 사진을 남깁니다.
+`DEVICE`에는 `phone`, `small`, `buttons`, `buttons-side`, `landscape`, `tablet`, `tablet-tall`, `duo-closed`, `duo-open`, `duo-half`, `fold-open`, `fold-tent`, `fold-book`, `flip-tent`를 쓸 수 있습니다. `SHOT_DIR`을 주면 화면마다 사진을 남깁니다.
 
 ### 스토어에 올리기 전에
 
