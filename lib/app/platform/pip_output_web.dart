@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:web/web.dart' as web;
 
@@ -137,20 +138,22 @@ class WebPip implements PipOutput {
     return true;
   }
 
-  void _loadFont(web.Window window) {
-    // 작은 창은 별개의 문서라 글꼴을 그 창의 것으로 따로 만들어야 합니다.
+  /// 작은 창은 별개의 문서라 글꼴을 따로 넣어야 합니다. 주소가 없는 문서여서 글꼴의
+  /// 주소를 알려 주면 크롬이 끝내 불러오지 못하므로, 받아 둔 내용을 그대로 건넵니다.
+  Future<void> _loadFont(web.Window window) async {
     final type = (window as JSObject)['FontFace'] as JSFunction?;
     if (type == null) return;
-    final url = Uri.parse(web.document.baseURI)
-        .resolve('assets/assets/fonts/AllClearDigits.ttf');
-    final font = type.callAsConstructor<web.FontFace>(
-      'AllClearDigits'.toJS,
-      'url($url)'.toJS,
-      web.FontFaceDescriptors(weight: '100 1000', stretch: '25% 151%'),
-    );
-    font.load().toDart.then<void>((loaded) {
-      window.document.fonts.add(loaded);
-    }, onError: (Object error) => debugPrint('pip font: $error'));
+    try {
+      final data = await rootBundle.load('assets/fonts/AllClearDigits.ttf');
+      final font = type.callAsConstructor<web.FontFace>(
+        'AllClearDigits'.toJS,
+        data.toJS,
+        web.FontFaceDescriptors(weight: '100 1000', stretch: '25% 151%'),
+      );
+      window.document.fonts.add(await font.load().toDart);
+    } catch (error) {
+      debugPrint('pip font: $error');
+    }
   }
 
   static const _ink = (r: 11, g: 12, b: 18);
@@ -327,7 +330,8 @@ class WebPip implements PipOutput {
       ..fillStyle = dark ? _css(_ink) : _css(_white);
     // 캔버스는 글자 폭을 이름으로만 고를 수 있습니다.
     context['fontStretch'] = switch (view.width) {
-      > 140 => 'extra-expanded',
+      > 145 => 'ultra-expanded',
+      > 134 => 'extra-expanded',
       > 118 => 'expanded',
       > 106 => 'semi-expanded',
       > 92 => 'normal',

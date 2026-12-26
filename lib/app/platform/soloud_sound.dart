@@ -216,11 +216,19 @@ class SoloudSound implements SoundOutput {
     _sources = const {};
     _theme = null;
     if (!_engine.isInitialized) return;
-    final job = _busy = _engine.deinitAsync();
+    final job = _busy = _shutDown();
     try {
       await job;
     } finally {
       _busy = null;
+    }
+  }
+
+  Future<void> _shutDown() async {
+    await _engine.deinitAsync();
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+      // 켜 둔 채로 두면 다른 앱의 소리 설정에 영향을 줍니다.
+      await (await AudioSession.instance).setActive(false);
     }
   }
 }

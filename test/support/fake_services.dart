@@ -16,10 +16,21 @@ import 'package:allclearer/app/services/ad_service.dart';
 import 'package:allclearer/app/services/reminders.dart';
 import 'package:allclearer/app/services/services.dart';
 import 'package:allclearer/app/services/telemetry.dart';
+import 'package:connectivity_plus_platform_interface/connectivity_plus_platform_interface.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+
+/// 와이파이나 셀룰러에 연결된 척합니다.
+class FakeLink extends ConnectivityPlatform {
+  FakeLink(this.type);
+
+  ConnectivityResult type;
+
+  @override
+  Future<List<ConnectivityResult>> checkConnectivity() async => [type];
+}
 
 class FakeSound implements SoundOutput {
   List<TimedCue> cues = const [];

@@ -84,7 +84,9 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
     });
     ConnectivityResult type;
     try {
-      final all = await Connectivity().checkConnectivity();
+      final all = await Connectivity()
+          .checkConnectivity()
+          .timeout(const Duration(seconds: 2));
       type = const [
         ConnectivityResult.ethernet,
         ConnectivityResult.wifi,

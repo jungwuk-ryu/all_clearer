@@ -88,7 +88,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               // 낮고 넓은 창에서는 그림과 글을 나란히 놓습니다.
               final wide = size.width > size.height * 1.15;
               final artWidth = wide ? size.width * .52 : size.width;
-              final lineY = wide ? size.height * .74 : size.height * .54;
+              // 작은 휴대폰이나 글자를 키운 기기에서는 글이 들어갈 만큼 선을 올립니다.
+              final lineY = wide
+                  ? size.height * .74
+                  : math.max(
+                      size.height * .36,
+                      math.min(
+                          size.height * .54,
+                          size.height -
+                              _pages
+                                  .map((p) => _Words.heightOf(
+                                      context, p, size.width))
+                                  .reduce(math.max)));
               final art = Rect.fromLTRB(wide ? pad.left : 0, pad.top + 48,
                   artWidth, lineY);
               final words = wide
@@ -248,20 +259,51 @@ class _Words extends StatelessWidget {
   final Rect box;
   final bool wide;
 
+  static const _maxWidth = 432.0;
+  static const _side = 24.0;
+  static const _top = 30.0;
+  static const _gap = 12.0;
+
+  /// 아래쪽 단추가 차지하는 자리.
+  static double _bottom(BuildContext context) =>
+      math.max(MediaQuery.paddingOf(context).bottom, 14.0) + 84;
+
+  /// 선 아래에 글을 모두 보여 주는 데 필요한 높이.
+  static double heightOf(BuildContext context, _Page page, double width) {
+    final room = math.min(_maxWidth, width - _side * 2);
+    double measure(String text, TextStyle style) {
+      final painter = TextPainter(
+        text: TextSpan(text: keepWords(text), style: style),
+        textDirection: TextDirection.ltr,
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout(maxWidth: room);
+      final height = painter.height;
+      painter.dispose();
+      return height;
+    }
+
+    return _top +
+        measure(page.headline, AppText.display) +
+        _gap +
+        measure(page.detail, AppText.body) +
+        _bottom(context);
+  }
+
   @override
   Widget build(BuildContext context) {
     const colors = AppColors.dark;
-    final bottom = math.max(MediaQuery.paddingOf(context).bottom, 14.0) + 84;
+    final bottom = _bottom(context);
     return Stack(
       children: [
         Positioned.fromRect(
           rect: box,
           child: Padding(
-            padding: EdgeInsets.fromLTRB(24, wide ? 48 : 30, 24, bottom),
+            padding: EdgeInsets.fromLTRB(
+                _side, wide ? 48 : _top, _side, bottom),
             child: Align(
               alignment: wide ? Alignment.center : Alignment.topCenter,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 432),
+                constraints: const BoxConstraints(maxWidth: _maxWidth),
                 child: SingleChildScrollView(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -269,7 +311,7 @@ class _Words extends StatelessWidget {
                       Prose(page.headline,
                           style: AppText.display
                               .copyWith(color: colors.text)),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: _gap),
                       Prose(page.detail,
                           style:
                               AppText.body.copyWith(color: colors.textDim)),

@@ -1,4 +1,5 @@
 import 'package:allclearer/app/data/settings.dart';
+import 'package:connectivity_plus_platform_interface/connectivity_plus_platform_interface.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -55,13 +56,21 @@ void main() {
   }
 
   testWidgets('연결 점검', (tester) async {
+    final link = FakeLink(ConnectivityResult.wifi);
+    ConnectivityPlatform.instance = link;
     final stage =
         await Stage.open(tester, Device.current, setUp: fillWorld);
     await stage.tapLabel('설정');
     await stage.tapText('연결 점검');
     await stage.shoot('17-connection');
     await stage.tapText('재기');
-    await stage.run(const Duration(seconds: 12));
+    expect(find.text('와이파이'), findsOneWidget);
+    link.type = ConnectivityResult.mobile;
+    stage.world.backend
+      ..rttUs = 58000
+      ..jitterUs = 14000;
+    await stage.tapText('한 번 더 재기');
+    expect(find.text('셀룰러'), findsOneWidget);
     await stage.shoot('18-connection-done');
     await stage.close();
   });
