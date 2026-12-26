@@ -94,7 +94,9 @@ class _SyncSheetState extends State<SyncSheet> {
               onTap: state.isMeasuring ? null : _resync,
             ),
             children: [
-              if (steps.length > 1) ...[
+              // 재기 시작할 때부터 자리를 잡아 두어 시트의 높이가 튀지 않게 합니다.
+              if (steps.length > 1 ||
+                  state.isMeasuring && widget.source is SiteSource) ...[
                 SizedBox(
                   height: 128,
                   width: double.infinity,
@@ -301,6 +303,13 @@ class FunnelPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final mid = size.height / 2;
+    final axis = Paint()
+      ..color = label.withValues(alpha: .35)
+      ..strokeWidth = 1;
+    if (steps.isEmpty) {
+      canvas.drawLine(Offset(0, mid), Offset(size.width, mid), axis);
+      return;
+    }
     double spread(int us) {
       final t = math.log(math.max(us, 1000) / 1000) / math.log(600);
       return 2 + (mid - 4) * t.clamp(0.0, 1.0);
@@ -337,19 +346,14 @@ class FunnelPainter extends CustomPainter {
           Paint()
             ..shader = shader
             ..color = const Color(0x52000000))
-      ..drawLine(
-          Offset(0, mid),
-          Offset(size.width, mid),
-          Paint()
-            ..color = label.withValues(alpha: .35)
-            ..strokeWidth = 1);
+      ..drawLine(Offset(0, mid), Offset(size.width, mid), axis);
     for (final p in upper.skip(1)) {
       canvas
         ..drawCircle(p, 2, Paint()..shader = shader)
         ..drawCircle(
             Offset(p.dx, size.height - p.dy), 2, Paint()..shader = shader);
     }
-    final end = Offset(upper.last.dx.clamp(0, size.width - 6), mid);
+    final end = Offset(upper.last.dx.clamp(9, size.width - 9), mid);
     canvas
       ..drawCircle(end, 9, Paint()..color = const Color(0x40FFFFFF))
       ..drawCircle(end, 4.5, Paint()..color = const Color(0xFFFFFFFF));

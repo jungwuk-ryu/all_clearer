@@ -141,7 +141,8 @@ class _HeroTicketState extends State<HeroTicket> {
 
   Widget _pill(AppColors colors) {
     final result = _state.effective;
-    if (_state.isMeasuring) {
+    // 이미 맞춘 시계를 뒤에서 다시 재는 동안에는 지금의 오차를 그대로 보여줍니다.
+    if (_state.isMeasuring && result == null) {
       return Pill('맞추는 중',
           dot: true, color: colors.accent, background: const Color(0x1FFFFFFF));
     }
