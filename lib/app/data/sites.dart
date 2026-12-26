@@ -27,6 +27,7 @@ class Site {
     this.url,
     this.aliases = const [],
     this.hosts = const [],
+    this.formerly = const [],
     this.style = OpenStyle.reload,
     this.featured = false,
   });
@@ -44,6 +45,9 @@ class Site {
 
   /// [host] 말고도 이 예매처로 봐야 하는 주소.
   final List<String> hosts;
+
+  /// 지금은 [host]로 넘겨주기만 하는 옛 주소.
+  final List<String> formerly;
   final OpenStyle style;
 
   /// 첫 화면에 먼저 보여줄 곳.
@@ -56,8 +60,14 @@ class Site {
   /// 이름표에 적을 한두 글자.
   String get initial => name.substring(0, 1).toUpperCase();
 
-  bool matchesHost(String other) =>
-      [host, ...hosts].any((h) => other == h || other.endsWith('.$h'));
+  List<String> get addresses => [host, ...hosts, ...formerly];
+
+  bool matchesHost(String other) => _under(addresses, other);
+
+  bool hasLeft(String other) => _under(formerly, other);
+
+  static bool _under(List<String> domains, String host) =>
+      domains.any((d) => host == d || host.endsWith('.$d'));
 }
 
 const _show = TicketCategory.show;
@@ -67,12 +77,14 @@ const _booking = TicketCategory.booking;
 const _shopping = TicketCategory.shopping;
 
 const sites = <Site>[
-  Site('NOL 티켓', 'nol.interpark.com',
+  // 2026년 9월에 인터파크 티켓이 NOL로 합쳐졌습니다.
+  Site('NOL 티켓', 'nol.yanolja.com',
       category: _show,
       color: 0xFF4154FF,
-      url: 'https://nol.interpark.com/ticket',
-      aliases: ['인터파크', '인터파크티켓', 'NOL', '놀티켓', '놀 티켓', '놀인터파크', 'interpark'],
-      hosts: ['interpark.com', 'nol.yanolja.com', 'nol.com'],
+      url: 'https://nol.yanolja.com/ticket',
+      aliases: ['인터파크', '인터파크티켓', 'NOL', '놀티켓', '놀 티켓', '놀인터파크', '야놀자', 'interpark'],
+      hosts: ['yanolja.com', 'nol.com'],
+      formerly: ['interpark.com'],
       style: OpenStyle.button,
       featured: true),
   Site('멜론티켓', 'ticket.melon.com',
@@ -239,6 +251,12 @@ Site? siteForHost(String host) {
   return null;
 }
 
+/// 옛 주소라면 지금 주소로 바꿉니다. 1.x에서 저장한 것과 직접 적은 것에 씁니다.
+SiteSource currentSource(SiteSource source) {
+  final site = siteForHost(source.host);
+  return site != null && site.hasLeft(source.host) ? site.source : source;
+}
+
 /// 화면에 보여줄 이름.
 String nameOfSource(TimeSource source) => switch (source) {
       final SiteSource s => siteForHost(s.host)?.name ?? s.authority,
@@ -254,7 +272,7 @@ List<Site> searchSites(String query) {
     final names = [site.name, ...site.aliases].map(_fold);
     if (names.any((n) => n.startsWith(q))) return 0;
     if (names.any((n) => n.contains(q))) return 1;
-    if ([site.host, ...site.hosts].any((h) => h.contains(q))) return 2;
+    if (site.addresses.any((h) => h.contains(q))) return 2;
     if (_onlyInitials.hasMatch(q) && _initials(_fold(site.name)).contains(q)) {
       return 3;
     }

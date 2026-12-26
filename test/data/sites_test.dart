@@ -40,6 +40,17 @@ void main() {
     expect(siteForHost('fakeyes24.com'), isNull);
   });
 
+  test('옛 주소는 지금 주소로 잇는다', () {
+    const old = SiteSource('tickets.interpark.com');
+    expect(currentSource(old).key, 'site:nol.yanolja.com');
+    expect(find('interpark.com').first, 'NOL 티켓');
+    // 해외 예매처는 이름이 비슷해도 다른 곳입니다.
+    const world = SiteSource('ticket.globalinterpark.com');
+    expect(currentSource(world), same(world));
+    const mine = SiteSource('sugang.example.ac.kr', port: 8443);
+    expect(currentSource(mine), same(mine));
+  });
+
   test('모르는 곳은 주소를 이름으로 쓴다', () {
     expect(nameOfSource(const SiteSource('sugang.example.ac.kr')),
         'sugang.example.ac.kr');

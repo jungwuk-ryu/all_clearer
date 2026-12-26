@@ -44,18 +44,19 @@ HTTP 응답의 `Date` 헤더에는 초까지만 적혀 있습니다. 그대로 �
 | LTE | 5.9ms | 8.9ms |
 | 해외 서버 | 2.2ms | 4.9ms |
 
-2026년 12월에 실제 서버를 표준시와 견줘 본 값입니다. 컨테이너 안의 유선 연결에서 쟀습니다.
+2026년 12월에 실제 서버를 표준시와 견줘 본 값입니다. 한국까지 왕복이 200ms를 넘는 해외의 컨테이너에서 쟀으니, 위 표의 "해외 서버"보다 조금 나쁜 조건입니다. 견줄 표준시에도 ±15ms쯤 오차가 있어, 20ms 안쪽의 차이는 일치한다고 봐야 합니다.
 
 | 서버 | 표준시와의 차이 |
 | --- | ---: |
-| nol.interpark.com | +1.6ms |
 | ticket.melon.com | +2.3ms |
 | www.ticketlink.co.kr | +4.5ms |
 | booking.naver.com | +6.3ms |
+| www.coupangplay.com ¹ | −7.6ms |
+| nol.yanolja.com ¹ | −10ms |
 | www.korail.com | +17ms |
-| www.coupangplay.com | +89ms |
-| nol.yanolja.com | +115ms |
 | ticket.yes24.com | 연결할 때마다 −98…−492ms |
+
+¹ 가까운 중계 서버가 응답을 내보내면서 시각을 찍는 곳입니다. 왕복의 한가운데에서 찍었다고 보면 100ms쯤 빠른 시계로 잘못 읽게 됩니다. 앱은 TCP 왕복과 HTTP 왕복을 견줘, 남는 시간은 시각을 찍기 전에 쓴 것으로 계산합니다.
 
 ## 3. 어느 시계를 믿을까
 

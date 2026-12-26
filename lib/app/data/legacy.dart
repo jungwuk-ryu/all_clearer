@@ -42,7 +42,7 @@ LegacyImport importLegacy(
   // 예전 목록은 최근 것이 맨 뒤에 있습니다.
   final hosts = _strings(read('server_url_input_recent_uri_list')).reversed;
   for (final host in hosts) {
-    final source = SiteSource.tryParse(host);
+    final source = _site(host);
     if (source != null && !recents.contains(source)) recents.add(source);
   }
 
@@ -85,6 +85,11 @@ Map<String, dynamic>? _object(Object? value) {
   }
 }
 
+SiteSource? _site(String address) {
+  final source = SiteSource.tryParse(address);
+  return source == null ? null : currentSource(source);
+}
+
 Ticket? _preset(String name, Object? Function(String key) read, int nowUs) {
   final preset = _object(read('all_clear_preset_$name'));
   if (preset == null) return null;
@@ -94,7 +99,7 @@ Ticket? _preset(String name, Object? Function(String key) read, int nowUs) {
   final TimeSource source = switch (sync?['id']) {
     'device_time_sync' => const DeviceSource(),
     'server_time_sync' when uri is String =>
-      SiteSource.tryParse(uri) ?? const StandardSource(),
+      _site(uri) ?? const StandardSource(),
     _ => const StandardSource(),
   };
 

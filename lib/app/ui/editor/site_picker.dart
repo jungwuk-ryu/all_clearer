@@ -56,8 +56,8 @@ class _SitePickerState extends State<SitePicker> {
     final query = _query.text.trim();
     final found = searchSites(query);
     final typed = query.contains('.') ? SiteSource.tryParse(query) : null;
-    final custom =
-        typed != null && !found.any((s) => s.source == typed) ? typed : null;
+    final source = typed == null ? null : currentSource(typed);
+    final custom = found.any((s) => s.source == source) ? null : source;
     final store = widget.services.store;
     return SheetScaffold(
       title: '어디서 예매하나요?',

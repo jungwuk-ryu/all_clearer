@@ -78,11 +78,13 @@ void main() {
           'time': jsonEncode({'minute': m, 'second': s}),
         });
     SharedPreferences.setMockInitialValues({
-      'all_clear_preset_list': ['', '정각 멜론', '매분', '반시간'],
+      'all_clear_preset_list': ['', '정각 멜론', '인터파크', '매분', '반시간'],
       'all_clear_preset_':
           preset('', {'id': 'device_time_sync'}, null, null),
       'all_clear_preset_정각 멜론': preset('정각 멜론',
           {'uri': 'https://ticket.melon.com', 'id': 'server_time_sync'}, null, null),
+      'all_clear_preset_인터파크': preset('인터파크',
+          {'uri': 'https://ticket.interpark.com', 'id': 'server_time_sync'}, 59, 57),
       'all_clear_preset_매분': preset('매분',
           {'server': 'time.kriss.re.kr', 'id': 'ntp_time_sync'}, null, 30),
       'all_clear_preset_반시간':
@@ -92,24 +94,28 @@ void main() {
       'setting_heartbeat_반시간': 'true',
       'setting_screen_lighting_반시간': 'false',
       'server_url_input_recent_uri_list': [
+        'ticket.interpark.com',
         'ticket.yes24.com',
+        'tickets.interpark.com',
         'sugang.snu.ac.kr:8443',
       ],
     });
 
     final store = await AppStore.open();
-    expect(store.tickets.map((t) => t.title), ['정각 멜론', '매분', '반시간']);
+    expect(store.tickets.map((t) => t.title),
+        ['정각 멜론', '인터파크', '매분', '반시간']);
     expect(store.tickets.map((t) => t.source.key),
-        ['site:ticket.melon.com', 'standard', 'device']);
+        ['site:ticket.melon.com', 'site:nol.yanolja.com', 'standard', 'device']);
     expect(store.tickets.map((t) => t.opening), const [
       RepeatOpening.onTheHour,
+      RepeatOpening(RepeatUnit.hour, 59 * 60 + 57),
       RepeatOpening(RepeatUnit.minute, 30),
       RepeatOpening(RepeatUnit.hour, 1805),
     ]);
     expect(store.tickets.first.nudgeUs, -150000);
     expect(store.tickets.first.category, TicketCategory.show);
     expect(store.recentSites.map((s) => s.authority),
-        ['sugang.snu.ac.kr:8443', 'ticket.yes24.com']);
+        ['sugang.snu.ac.kr:8443', 'nol.yanolja.com', 'ticket.yes24.com']);
     expect(store.settings.sound, isFalse);
     expect(store.settings.flash, isFalse);
     expect(store.settings.haptics, isTrue);
@@ -117,7 +123,7 @@ void main() {
     // 한 번만 옮기고, 지운 것이 되살아나지 않아야 합니다.
     store.removeTicket(store.tickets.first.id);
     await pumpEventQueue();
-    expect((await AppStore.open()).tickets, hasLength(2));
+    expect((await AppStore.open()).tickets, hasLength(3));
   });
 
   test('저장값이 망가져도 앱은 시작한다', () async {

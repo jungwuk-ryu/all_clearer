@@ -211,7 +211,7 @@ class _ResultSceneState extends State<ResultScene>
     final open = instantOf(widget.stub.openedAtUs).inKst;
     // NOL 티켓은 오전, 나머지는 자정 무렵이라는 후기가 많습니다. 어디까지나
     // 출발점일 뿐이고, 시각은 사용자가 확인해 고칩니다.
-    final morning = ticket.site?.matchesHost('interpark.com') ?? false;
+    final morning = ticket.site?.host == 'nol.yanolja.com';
     final next = kst(open.year, open.month, open.day, morning ? 9 : 0)
         .add(const Duration(days: 2));
     final saved = await TicketEditor.open(
