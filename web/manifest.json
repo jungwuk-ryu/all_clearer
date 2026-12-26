@@ -1,12 +1,14 @@
 {
-    "name": "allclearer",
-    "short_name": "allclearer",
+    "name": "올클러",
+    "short_name": "올클러",
+    "description": "예매처 서버의 시계를 밀리초까지 맞추고, 눌러야 할 순간을 알려 주는 티켓팅 카운트다운.",
+    "lang": "ko",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "orientation": "any",
+    "background_color": "#0B0C12",
+    "theme_color": "#0B0C12",
+    "categories": ["entertainment", "utilities"],
     "prefer_related_applications": false,
     "icons": [
         {

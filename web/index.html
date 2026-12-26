@@ -1,38 +1,67 @@
 <!DOCTYPE html>
-<html>
+<html lang="ko">
 <head>
-  <!--
-    If you are serving your web app in a path other than the root, change the
-    href value below to reflect the base path you are serving from.
-
-    The path provided below has to start and end with a slash "/" in order for
-    it to work correctly.
-
-    For more details:
-    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
-
-    This is a placeholder for base href that will be replaced by the value of
-    the `--base-href` argument provided to `flutter build`.
-  -->
   <base href="$FLUTTER_BASE_HREF">
 
   <meta charset="UTF-8">
-  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="A new Flutter project.">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="description" content="예매처 서버의 시계를 밀리초까지 맞추고, 눌러야 할 순간을 소리와 진동과 빛으로 알려 주는 티켓팅 카운트다운.">
 
-  <!-- iOS meta tags & icons -->
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="allclearer">
-  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <title>올클러</title>
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="올클러">
+  <meta property="og:title" content="올클러 · 티켓팅 카운트다운">
+  <meta property="og:description" content="예매처 서버의 시계를 밀리초까지 맞추고, 눌러야 할 순간을 알려 드려요.">
 
-  <!-- Favicon -->
-  <link rel="icon" type="image/png" href="favicon.png"/>
-
-  <title>allclearer</title>
+  <meta name="theme-color" content="#F5F6FA" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0B0C12" media="(prefers-color-scheme: dark)">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="올클러">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="favicon.png">
   <link rel="manifest" href="manifest.json">
+
+  <!-- 앱을 내려받는 동안 보이는 지평선. 첫 화면이 그려지면 사라집니다. -->
+  <style>
+    html, body { height: 100%; margin: 0; background: #F5F6FA; }
+    #dawn { position: fixed; inset: 0; overflow: hidden; transition: opacity .25s; }
+    #dawn .line {
+      position: absolute; inset: 62% 0 auto; height: 2px;
+      background: linear-gradient(90deg,
+        #22D3F500, #22D3F5 22%, #4F6BF0 44%, #8B6CF2 66%, #E6A3B3 84%, #E6A3B300);
+    }
+    #dawn .sun {
+      position: absolute; left: 50%; bottom: 38%; width: 14px; height: 14px;
+      margin-left: -7px; border-radius: 50%; background: #4F6BF0;
+      animation: bounce 1s infinite;
+    }
+    @keyframes bounce {
+      0%, 100% { transform: none; animation-timing-function: cubic-bezier(.33, .67, .67, 1); }
+      50% { transform: translateY(-56px); animation-timing-function: cubic-bezier(.33, 0, .67, .33); }
+    }
+    @media (prefers-color-scheme: dark) {
+      html, body { background: #0B0C12; }
+      #dawn .sun { background: #FFF; box-shadow: 0 0 24px 6px #4F6BF099; }
+    }
+    @media (prefers-reduced-motion: reduce) { #dawn .sun { animation: none; } }
+  </style>
 </head>
 <body>
+  <div id="dawn" role="progressbar" aria-label="올클러를 여는 중">
+    <div class="line"></div>
+    <div class="sun"></div>
+  </div>
+  <noscript>올클러를 쓰려면 자바스크립트를 켜 주세요.</noscript>
+  <script>
+    addEventListener("flutter-first-frame", () => {
+      const dawn = document.getElementById("dawn");
+      dawn.style.opacity = 0;
+      setTimeout(() => dawn.remove(), 300);
+    }, { once: true });
+  </script>
+  <!-- 신호음 엔진. 앱보다 먼저 준비되어야 합니다. -->
+  <script src="assets/packages/flutter_soloud/web/init_soloud.js" defer></script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>
