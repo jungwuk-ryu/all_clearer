@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../services/services.dart';
+import '../design/layout.dart';
 import '../design/system_bars.dart';
 import '../design/tokens.dart';
 import '../widgets/buttons.dart';
@@ -86,27 +87,35 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             child: LayoutBuilder(builder: (context, box) {
               final size = box.biggest;
               final pad = MediaQuery.paddingOf(context);
-              // 낮고 넓은 창에서는 그림과 글을 나란히 놓습니다.
-              final wide = size.width > size.height * 1.15;
-              final artWidth = wide ? size.width * .52 : size.width;
+              final layout = AppLayout.of(context);
+              final book = layout.isBook ? layout.fold : null;
+              final tent = layout.isTabletop ? layout.fold : null;
+              // 책처럼 접었거나 낮고 넓은 창에서는 그림과 글을 나란히 놓습니다.
+              final wide = book != null ||
+                  tent == null && size.width > size.height * 1.15;
+              final artEnd =
+                  book?.left ?? (wide ? size.width * .52 : size.width);
               // 작은 휴대폰이나 글자를 키운 기기에서는 글이 들어갈 만큼 선을 올립니다.
-              final lineY = wide
-                  ? size.height * .74
-                  : math.max(
-                      size.height * .36,
-                      math.min(
-                          size.height * .54,
-                          size.height -
-                              _pages
-                                  .map((p) => _Words.heightOf(
-                                      context, p, size.width))
-                                  .reduce(math.max)));
-              final art = Rect.fromLTRB(wide ? pad.left : 0, pad.top + 48,
-                  artWidth, lineY);
+              // 노트북처럼 세웠으면 접힌 자리가 선입니다.
+              final lineY = tent?.top ??
+                  (wide
+                      ? size.height * .74
+                      : math.max(
+                          size.height * .36,
+                          math.min(
+                              size.height * .54,
+                              size.height -
+                                  _pages
+                                      .map((p) => _Words.heightOf(
+                                          context, p, size.width))
+                                      .reduce(math.max))));
+              final art = Rect.fromLTRB(
+                  wide ? pad.left : 0, pad.top + 48, artEnd, lineY);
               final words = wide
-                  ? Rect.fromLTRB(artWidth, pad.top, size.width - pad.right,
-                      size.height)
-                  : Rect.fromLTRB(0, lineY, size.width, size.height);
+                  ? Rect.fromLTRB(book?.right ?? artEnd, pad.top,
+                      size.width - pad.right, size.height)
+                  : Rect.fromLTRB(
+                      0, tent?.bottom ?? lineY, size.width, size.height);
               return Stack(
                 children: [
                   Positioned.fill(

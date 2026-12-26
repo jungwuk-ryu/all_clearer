@@ -66,14 +66,15 @@ Future<void> openTicketLink(BuildContext context, Ticket ticket) async {
 /// 접힌 자리에서 뜯깁니다.
 @immutable
 class ResultGeometry {
-  const ResultGeometry._(this.lineY, this.card, this.words, this.beside);
+  const ResultGeometry._(this.lineY, this.card, this.words, this.align);
 
   final double lineY;
   final Rect card;
   final Rect words;
 
-  /// 글이 티켓 옆에 있는지.
-  final bool beside;
+  /// 글과 버튼을 [words]의 어디에 붙일지. 티켓 아래에서는 위에, 티켓 옆에서는
+  /// 지평선 위에 세웁니다. 낮은 창에서는 그럴 높이가 없어 가운데에 둡니다.
+  final Alignment align;
 
   /// 글과 버튼에 필요한 높이.
   static const _words = 262.0;
@@ -89,17 +90,27 @@ class ResultGeometry {
     const over = 1.36 * .60;
     const under = 1.36 * .40;
 
-    ResultGeometry at(double lineY, double width, double x, Rect? words) {
+    ResultGeometry at(double lineY, double width, double x,
+        [({double left, double right})? beside]) {
       final card = Rect.fromLTWH(x - width / 2,
           lineY - StubCard.cutFor(width), width, StubCard.heightFor(width));
+      if (beside != null) {
+        final stands = lineY - 26 - top >= _words;
+        return ResultGeometry._(
+          lineY,
+          card,
+          Rect.fromLTRB(
+              beside.left, top, beside.right, stands ? lineY - 26 : bottom),
+          stands ? Alignment.bottomCenter : Alignment.center,
+        );
+      }
       final box = math.min(right - left, 400.0);
       return ResultGeometry._(
         lineY,
         card,
-        words ??
-            Rect.fromLTRB(x - box / 2, math.min(card.bottom + 44, bottom),
-                x + box / 2, bottom),
-        words != null,
+        Rect.fromLTRB(x - box / 2, math.min(card.bottom + 44, bottom),
+            x + box / 2, bottom),
+        Alignment.topCenter,
       );
     }
 
@@ -107,7 +118,7 @@ class ResultGeometry {
       final lineY = layout.fold!.center.dy;
       final width = math.min(
           (lineY - top) / over, (bottom - lineY - _words + 60) / under);
-      return at(lineY, width.clamp(150, 300), size.width / 2, null);
+      return at(lineY, width.clamp(150, 300), size.width / 2);
     }
     if (layout.isBook || size.width > size.height) {
       final lineY = size.height * .58;
@@ -116,28 +127,22 @@ class ResultGeometry {
       final card = width.clamp(140.0, 300.0);
       if (layout.fold case final fold?) {
         final box = math.min(right - fold.right - 40, 340.0);
-        return at(
-          lineY,
-          card,
-          (left + fold.left) / 2,
-          Rect.fromCenter(
-              center: Offset(
-                  (fold.right + right) / 2, (top + bottom) / 2),
-              width: box,
-              height: bottom - top),
-        );
+        final x = (fold.right + right) / 2;
+        return at(lineY, card, (left + fold.left) / 2,
+            (left: x - box / 2, right: x + box / 2));
       }
       final box = math.min(right - left - card - 44, 340.0);
       final start = (left + right - card - 56 - box) / 2;
-      return at(lineY, card, start + card / 2,
-          Rect.fromLTWH(start + card + 56, top, box, bottom - top));
+      final words = start + card + 56;
+      return at(
+          lineY, card, start + card / 2, (left: words, right: words + box));
     }
     // 글과 버튼 자리를 먼저 떼어 놓고, 남은 곳에 티켓을 키웁니다.
     final room = bottom - top - _words - 44;
     final width = math.min(size.height * .34, room / 1.36).clamp(150.0, 300.0);
     final lineY = math.min(size.height * .5,
         bottom - _words - 44 - width * under);
-    return at(lineY, width, size.width / 2, null);
+    return at(lineY, width, size.width / 2);
   }
 }
 
@@ -258,8 +263,7 @@ class _ResultSceneState extends State<ResultScene>
                   opacity: CurvedAnimation(
                       parent: _show, curve: const Interval(.76, 1)),
                   child: Align(
-                    alignment:
-                        g.beside ? Alignment.center : Alignment.topCenter,
+                    alignment: g.align,
                     child: SingleChildScrollView(
                         child: Builder(builder: _words)),
                   ),

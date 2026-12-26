@@ -67,13 +67,17 @@ class Device {
       fold: Rect.fromLTWH(455.5, 0, 40, 669),
       hinge: HingeStatus.partiallyOpen);
 
-  /// 갤럭시 폴드를 폈을 때와 노트북처럼 세웠을 때.
+  /// 갤럭시 폴드를 폈을 때와 노트북처럼 세웠을 때, 책처럼 반쯤 접었을 때.
   static const foldOpen = Device('fold-open', Size(832, 750),
       padding: EdgeInsets.only(top: 30, bottom: 16),
       platform: TargetPlatform.android);
   static const foldTent = Device('fold-tent', Size(750, 832),
       padding: EdgeInsets.only(top: 30, bottom: 16),
       fold: Rect.fromLTWH(0, 416, 750, 0),
+      platform: TargetPlatform.android);
+  static const foldBook = Device('fold-book', Size(750, 832),
+      padding: EdgeInsets.only(top: 30, bottom: 16),
+      fold: Rect.fromLTWH(375, 0, 0, 832),
       platform: TargetPlatform.android);
   static const flipTent = Device('flip-tent', Size(393, 930),
       padding: EdgeInsets.only(top: 40, bottom: 16),
@@ -98,6 +102,7 @@ class Device {
     duoHalf,
     foldOpen,
     foldTent,
+    foldBook,
     flipTent,
   ];
 }

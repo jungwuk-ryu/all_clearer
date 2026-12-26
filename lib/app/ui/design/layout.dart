@@ -78,15 +78,19 @@ class AppLayout {
     final squat = size.width >= 430 && size.height / size.width < 1.55;
     final duo = DuoMediaQuery.isFoldableOf(context);
     final wide = size.width >= 600;
+    // 책처럼 접으면 왼쪽 면은 볼 것에 모두 내주고, 막대는 버튼이 모이는 오른쪽에
+    // 세웁니다.
+    final book = fold != null && fold.height > fold.width;
     final bar = !wide && !squat
         ? BarSide.bottom
-        : duo || !wide || padding.right > padding.left + 20
+        : duo || book || !wide || padding.right > padding.left + 20
             ? BarSide.trailing
             : BarSide.leading;
     return AppLayout(
       size: size,
       bar: bar,
-      twoPane: size.width >= 840 && size.height >= 480,
+      twoPane: size.width >= 840 && size.height >= 480 ||
+          book && fold.left >= 320 && size.height >= 480,
       fold: fold,
     );
   }

@@ -74,15 +74,26 @@ class _HomeViewState extends State<HomeView> {
           final layout = AppLayout.of(context);
           final now = _services.nowUs();
           final groups = TicketGroups.of(_services.store.tickets, nowUs: now);
-          final list = PageFrame(
-            title: '올클러',
-            maxWidth: 640,
-            trailing: const _HeaderTools(),
-            children: _sections(context, groups, two: layout.twoPane),
-          );
           final shown =
               groups.all.where((t) => t.id == _selected).firstOrNull ??
                   groups.upcoming.firstOrNull;
+          final spread = layout.isBook && groups.all.isEmpty;
+          final list = PageFrame(
+            title: '올클러',
+            trailing: const _HeaderTools(),
+            maxWidth: spread ? double.infinity : PageFrame.tab,
+            children: spread
+                ? [
+                    FoldSpread(
+                      left: _empty(),
+                      right: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: _clocks(),
+                      ),
+                    ),
+                  ]
+                : _sections(context, groups, two: layout.twoPane),
+          );
           if (!layout.twoPane || shown == null) return list;
           final padding = MediaQuery.paddingOf(context);
           // 반쯤 접힌 화면에서는 접힌 자리를 두 칸의 경계로 씁니다.
@@ -114,7 +125,6 @@ class _HomeViewState extends State<HomeView> {
 
   List<Widget> _sections(BuildContext context, TicketGroups groups,
       {required bool two}) {
-    final store = _services.store;
     final hero = two ? null : groups.upcoming.firstOrNull;
     final rest = two ? groups.upcoming : groups.upcoming.skip(1).toList();
     return [
@@ -130,7 +140,7 @@ class _HomeViewState extends State<HomeView> {
           onLongPress: () => showTicketMenu(context, hero),
         )
       else if (groups.upcoming.isEmpty)
-        EmptyTicket(onPaste: () => _create(paste: true), onNew: _create),
+        _empty(),
       if (rest.isNotEmpty) ...[
         if (!two) ...[
           const SizedBox(height: 28),
@@ -148,6 +158,17 @@ class _HomeViewState extends State<HomeView> {
         ],
       ],
       const SizedBox(height: 22),
+      ..._clocks(),
+      if (kIsWeb) ...[const SizedBox(height: 30), const _AppBanner()],
+    ];
+  }
+
+  Widget _empty() =>
+      EmptyTicket(onPaste: () => _create(paste: true), onNew: _create);
+
+  List<Widget> _clocks() {
+    final store = _services.store;
+    return [
       const SectionTitle('서버 시계'),
       const SizedBox(height: 4),
       LayoutBuilder(builder: (context, box) {
@@ -171,7 +192,6 @@ class _HomeViewState extends State<HomeView> {
           ),
         );
       }),
-      if (kIsWeb) ...[const SizedBox(height: 30), const _AppBanner()],
     ];
   }
 

@@ -68,25 +68,27 @@ class PracticeView extends StatelessWidget {
         );
 
         final layout = AppLayout.of(context);
-        final fold = layout.isBook ? layout.fold : null;
         final room = layout.size.height -
             MediaQuery.paddingOf(context).vertical -
             _frame;
         return PageFrame(
           title: '연습',
           subtitle: '실전은 한 번뿐이지만, 연습은 얼마든지 할 수 있어요.',
-          maxWidth: fold == null ? 760 : double.infinity,
+          maxWidth: layout.isBook ? double.infinity : PageFrame.tab,
           children: [
-            if (fold != null)
-              _spread(
-                context,
-                fold,
-                height: ((room - _gap) / 2).clamp(190.0, 320.0),
-                hand: _HandCard(services: services),
-                seat: seat,
-                rehearsal: rehearsal,
-                captcha: captcha,
-              )
+            // 책처럼 반쯤 접은 화면에서는 양쪽 면에 두 장씩.
+            if (layout.isBook)
+              for (final (i, (left, right)) in [
+                (_HandCard(services: services), _DrillCard(drill: seat)),
+                (_DrillCard(drill: rehearsal), _DrillCard(drill: captcha)),
+              ].indexed) ...[
+                if (i > 0) const SizedBox(height: _gap),
+                FoldSpread(
+                  height: ((room - _gap) / 2).clamp(190.0, 320.0),
+                  left: left,
+                  right: right,
+                ),
+              ]
             else
               LayoutBuilder(builder: (context, box) {
                 final wide = box.maxWidth >= 620;
@@ -120,41 +122,6 @@ class PracticeView extends StatelessWidget {
           ],
         );
       },
-    );
-  }
-
-  /// 책처럼 반쯤 접은 화면. 접힌 자리를 사이에 두고 양쪽에 두 장씩 놓습니다.
-  Widget _spread(
-    BuildContext context,
-    Rect fold, {
-    required double height,
-    required Widget hand,
-    required _Drill seat,
-    required _Drill rehearsal,
-    required _Drill captcha,
-  }) {
-    const margin = 14.0;
-    final left = fold.left -
-        MediaQuery.paddingOf(context).left -
-        Gap.page -
-        margin;
-    Widget row(Widget a, Widget b) => SizedBox(
-          height: height,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SizedBox(width: left, child: a),
-              SizedBox(width: fold.width + margin * 2),
-              Expanded(child: b),
-            ],
-          ),
-        );
-    return Column(
-      spacing: _gap,
-      children: [
-        row(hand, _DrillCard(drill: seat)),
-        row(_DrillCard(drill: rehearsal), _DrillCard(drill: captcha)),
-      ],
     );
   }
 }

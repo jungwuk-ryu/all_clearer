@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 
 import '../../data/ticket.dart';
 import '../../services/services.dart';
+import '../design/layout.dart';
 import '../design/tokens.dart';
 import '../page_frame.dart';
 import '../widgets/pressable.dart';
@@ -24,6 +27,8 @@ class BookView extends StatelessWidget {
         return PageFrame(
           title: '티켓북',
           subtitle: stubs.isEmpty ? null : '뜯은 티켓이 차곡차곡 쌓여요.',
+          maxWidth:
+              AppLayout.of(context).isBook ? double.infinity : PageFrame.tab,
           children: [
             if (stubs.isEmpty) const _Empty() else ...[
               _Stats(stubs: stubs),
@@ -76,26 +81,51 @@ class _Grid extends StatelessWidget {
 
   final List<Stub> stubs;
 
+  static const _gap = 14.0;
+
+  /// 표 한 장이 읽기 좋은 가장 작은 폭.
+  static const _narrow = 128.0;
+
+  static int _fit(double width) =>
+      math.max(1, ((width + _gap) / (_narrow + _gap)).floor());
+
+  static double _share(double width, int columns) =>
+      (width - _gap * (columns - 1)) / columns;
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
-        const gap = 14.0;
-        // 접히는 자리에 티켓이 걸리지 않도록 넓은 화면에서는 짝수로 나눕니다.
-        final columns = box.maxWidth < 560 ? 2 : 4;
-        final width = (box.maxWidth - gap * (columns - 1)) / columns;
-        return Wrap(
-          spacing: gap,
-          runSpacing: gap + 4,
-          children: [
-            for (final stub in stubs)
-              Pressable(
-                label: '${stub.title} 자세히 보기',
-                onTap: () => showAppSheet<void>(context,
-                    typing: true, builder: (_) => StubSheet(id: stub.id)),
-                child: StubCard(stub: stub, width: width, compact: true),
-              ),
-          ],
+        if (!AppLayout.of(context).isBook) {
+          return _cards(
+              context, stubs, _share(box.maxWidth, box.maxWidth < 560 ? 2 : 4));
+        }
+        // 접힌 자리에 표가 걸리지 않게 양쪽 면에 나눠 놓습니다. 줄은 그대로 이어집니다.
+        final sizes = FoldSpread.sizes(context);
+        final right = box.maxWidth - sizes.left - sizes.gutter;
+        final a = _fit(sizes.left), b = _fit(right);
+        final width = math.min(_share(sizes.left, a), _share(right, b));
+        List<Stub> side(bool Function(int column) mine) => [
+              for (final (i, stub) in stubs.indexed)
+                if (mine(i % (a + b))) stub,
+            ];
+        return FoldSpread(
+          left: _cards(context, side((c) => c < a), width),
+          right: _cards(context, side((c) => c >= a), width),
         );
       });
+
+  Widget _cards(BuildContext context, List<Stub> stubs, double width) => Wrap(
+        spacing: _gap,
+        runSpacing: _gap + 4,
+        children: [
+          for (final stub in stubs)
+            Pressable(
+              label: '${stub.title} 자세히 보기',
+              onTap: () => showAppSheet<void>(context,
+                  typing: true, builder: (_) => StubSheet(id: stub.id)),
+              child: StubCard(stub: stub, width: width, compact: true),
+            ),
+        ],
+      );
 }
 
 class _Empty extends StatelessWidget {
@@ -123,36 +153,33 @@ class _Empty extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    return Column(
-      children: [
-        const SizedBox(height: 26),
-        ExcludeSemantics(
-          child: SizedBox(
-            height: 236,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                Transform.translate(
-                  offset: const Offset(52, 8),
-                  child: Transform.rotate(
-                    angle: .12,
-                    child: StubCard(
-                        stub: _samples[1], width: 138, compact: true),
-                  ),
-                ),
-                Transform.translate(
-                  offset: const Offset(-38, 0),
-                  child: Transform.rotate(
-                    angle: -.07,
-                    child: StubCard(
-                        stub: _samples[0], width: 146, compact: true),
-                  ),
-                ),
-              ],
+    final art = ExcludeSemantics(
+      child: SizedBox(
+        height: 236,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Transform.translate(
+              offset: const Offset(52, 8),
+              child: Transform.rotate(
+                angle: .12,
+                child: StubCard(stub: _samples[1], width: 138, compact: true),
+              ),
             ),
-          ),
+            Transform.translate(
+              offset: const Offset(-38, 0),
+              child: Transform.rotate(
+                angle: -.07,
+                child: StubCard(stub: _samples[0], width: 146, compact: true),
+              ),
+            ),
+          ],
         ),
-        const SizedBox(height: 26),
+      ),
+    );
+    final words = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
         Text('첫 표를 기다리고 있어요',
             style: AppText.title.copyWith(color: colors.text)),
         const SizedBox(height: 4),
@@ -161,6 +188,20 @@ class _Empty extends StatelessWidget {
           textAlign: TextAlign.center,
           style: AppText.body.copyWith(color: colors.textDim),
         ),
+      ],
+    );
+    if (AppLayout.of(context).isBook) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 26),
+        child: FoldSpread(height: 236, left: art, right: Center(child: words)),
+      );
+    }
+    return Column(
+      children: [
+        const SizedBox(height: 26),
+        art,
+        const SizedBox(height: 26),
+        words,
       ],
     );
   }
