@@ -70,11 +70,14 @@ class _SoundSheetState extends State<SoundSheet> {
   Future<void> _pick(SoundTheme theme) async {
     final store = widget.services.store;
     store.settings = store.settings.copyWith(soundTheme: theme);
-    final sound = widget.services.cues.sound;
-    if (!await sound.prepare(theme)) return;
-    sound.play(CueKind.beat);
+    final cues = widget.services.cues;
+    if (!await cues.openSound(theme)) return;
+    cues.sound.play(CueKind.beat);
     await Future<void>.delayed(const Duration(milliseconds: 500));
-    if (mounted && store.settings.soundTheme == theme) sound.play(CueKind.go);
+    if (mounted && store.settings.soundTheme == theme) {
+      cues.sound.play(CueKind.go);
+    }
+    cues.closeSound();
   }
 
   @override

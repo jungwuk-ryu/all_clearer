@@ -74,6 +74,26 @@ double beatPulse(int offsetUs) {
   return strength * math.exp(-(offsetUs - last.offsetUs) / 110000);
 }
 
+/// 지평선의 밝기. 신호 한 시간 전에는 어스름하고, 직전에는 환합니다.
+///
+/// 3600초 전을 0, 0초 전을 1로 잇는 로그 눈금이라 마지막으로 갈수록 빨리 밝아집니다.
+double horizonEnergy(int beatLeftUs) {
+  final left = beatLeftUs / 1e6;
+  if (left <= 0) return 1;
+  final t = 1 - math.log(left + 1) / math.log(3600);
+  return .10 + .84 * t.clamp(0.0, 1.0);
+}
+
+/// 열린 뒤 빛이 차오르는 정도. [offsetUs]는 신호가 울린 뒤 지난 시간입니다.
+double floodAt(int offsetUs, {required bool flash}) {
+  if (offsetUs < 0) return 0;
+  final t = offsetUs / 1e6;
+  // 신호와 동시에 밝아져야 하므로 차오르는 시간은 아주 짧게 둡니다.
+  final up = (t / .09).clamp(0.0, 1.0);
+  final down = ((t - 1.7) / .9).clamp(0.0, 1.0);
+  return (flash ? 1.0 : .42) * up * (1 - down * down * (3 - 2 * down));
+}
+
 /// 음성 안내 시점.
 const voiceMarks = <({int offsetUs, String text})>[
   (offsetUs: -300000000, text: '5분 남았어요'),

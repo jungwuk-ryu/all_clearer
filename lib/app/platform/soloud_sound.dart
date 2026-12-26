@@ -29,23 +29,29 @@ class SoloudSound implements SoundOutput {
 
   Map<CueKind, AudioSource> _sources = const {};
   SoundTheme? _theme;
-  Future<bool>? _preparing;
+
+  /// 켜거나 끄는 중인 일. 엔진을 끄는 도중에 다시 켜면 엉키므로 하나씩 합니다.
+  Future<void>? _busy;
   Timer? _observer;
   List<TimedCue> _pending = const [];
   final List<_Booking> _bookings = [];
 
   @override
   Future<bool> prepare(SoundTheme theme) async {
-    // 앞선 준비가 끝난 다음에 이어서 합니다.
-    while (_preparing != null) {
-      await _preparing;
-    }
+    await _idle();
     if (_theme == theme && _engine.isInitialized) return true;
-    final job = _preparing = _prepare(theme);
+    final job = _prepare(theme);
+    _busy = job;
     try {
       return await job;
     } finally {
-      _preparing = null;
+      _busy = null;
+    }
+  }
+
+  Future<void> _idle() async {
+    while (_busy != null) {
+      await _busy;
     }
   }
 
@@ -205,10 +211,17 @@ class SoloudSound implements SoundOutput {
 
   @override
   Future<void> release() async {
+    await _idle();
     cancel();
-    if (_engine.isInitialized) await _engine.deinitAsync();
     _sources = const {};
     _theme = null;
+    if (!_engine.isInitialized) return;
+    final job = _busy = _engine.deinitAsync();
+    try {
+      await job;
+    } finally {
+      _busy = null;
+    }
   }
 }
 

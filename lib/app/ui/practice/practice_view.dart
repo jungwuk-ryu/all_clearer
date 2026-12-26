@@ -100,7 +100,7 @@ class _HandCard extends StatelessWidget {
       onTap: () => TimingScreen.open(context),
       scale: .98,
       child: Panel(
-        color: const Color(0xFF12141D),
+        color: Beam.paper,
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

@@ -33,7 +33,7 @@ void main() {
       final stage = await Stage.open(tester, Device.current,
           dark: dark, setUp: fillWorld);
       await stage.shoot('10-home-$tone');
-      await tester.longPress(find.text('1학기 수강신청'));
+      await tester.longPress(await stage.reveal(find.text('1학기 수강신청')));
       await stage.run(const Duration(milliseconds: 600));
       await stage.shoot('11-ticket-menu-$tone');
       await stage.tapLabel('닫기');
@@ -58,11 +58,10 @@ void main() {
     final stage =
         await Stage.open(tester, Device.current, setUp: fillWorld);
     await stage.tapLabel('설정');
-    await tester.scrollUntilVisible(find.text('연결 점검'), 200,
-        scrollable: find.byType(Scrollable).last);
     await stage.tapText('연결 점검');
     await stage.shoot('17-connection');
     await stage.tapText('재기');
+    await stage.run(const Duration(seconds: 12));
     await stage.shoot('18-connection-done');
     await stage.close();
   });

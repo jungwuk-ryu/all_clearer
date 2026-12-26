@@ -1,8 +1,8 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
+import '../core/cue/cue_plan.dart';
 import '../core/time/boundary_sampler.dart';
 import '../core/time/clock_fix.dart';
 import '../core/time/clock_service.dart';
@@ -69,6 +69,7 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
   ClockFix? _frozen;
 
   Timer? _timer;
+  Timer? _alarm;
   AppLifecycleListener? _lifecycle;
   bool _started = false;
   bool _awake = false;
@@ -118,7 +119,7 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
     services.store.addListener(_settingsChanged);
     services.spotlight.take(this);
     _lifecycle = AppLifecycleListener(onResume: _resumed);
-    _timer = Timer.periodic(const Duration(milliseconds: 200), (_) => _tick());
+    _timer = Timer.periodic(_tickEvery, (_) => _tick());
     _keepAwake();
     _apply();
     // 화면을 짓는 도중에 불리므로, 다른 화면까지 알리는 일은 다 지은 뒤에 합니다.
@@ -243,9 +244,23 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
     _apply();
   }
 
+  /// 장면이 바뀌는 순간이 다음 똑딱임보다 먼저 오면 그 순간에 딱 맞춰 깨어납니다.
+  void _wakeAtBoundary(int left) {
+    for (final edge in const [60000000, 10000000, 0, -_openForUs]) {
+      final wait = left - edge;
+      if (wait < 0 || wait > _tickEvery.inMicroseconds) continue;
+      _alarm?.cancel();
+      _alarm = Timer(Duration(microseconds: wait + 200), _tick);
+      return;
+    }
+  }
+
+  static const _tickEvery = Duration(milliseconds: 200);
+
   void _tick() {
     final now = services.clock.nowUs();
     final left = beatLeftUs(now);
+    _wakeAtBoundary(left);
     if (_frozen == null && left < _freezeUs && left > 0) {
       _frozen = state.clock;
       _apply();
@@ -302,16 +317,10 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
         beatAtUs: beatAtUs,
         clockOffsetUs: clock.offsetUs,
         golden: _golden.beatUs != 0,
+        flash: services.store.settings.flash,
       );
 
-  /// 지평선의 밝기. 한 시간 전에는 어스름, 직전에는 환합니다.
-  double energyAt(int monoUs) {
-    final left = beatLeftUs(monoUs) / 1e6;
-    if (left <= 0) return 1;
-    // 3600초 → 0, 1초 → 1로 이어지는 로그 눈금.
-    final t = 1 - math.log(left + 1) / math.log(3600);
-    return .10 + .84 * t.clamp(0.0, 1.0);
-  }
+  double energyAt(int monoUs) => horizonEnergy(beatLeftUs(monoUs));
 
   bool _disposed = false;
 
@@ -319,6 +328,7 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
   void dispose() {
     _disposed = true;
     _timer?.cancel();
+    _alarm?.cancel();
     _lifecycle?.dispose();
     if (_started) {
       state.removeListener(_changed);

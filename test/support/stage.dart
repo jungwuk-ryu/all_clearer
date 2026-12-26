@@ -3,9 +3,11 @@ import 'dart:ui' as ui;
 
 import 'package:allclearer/app/app.dart';
 import 'package:allclearer/app/ui/design/shaders.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:foldable/foldable.dart';
 
 import 'fake_services.dart';
 import 'fonts.dart';
@@ -17,6 +19,7 @@ class Device {
     this.size, {
     this.padding = EdgeInsets.zero,
     this.fold,
+    this.hinge,
     this.platform = TargetPlatform.iOS,
   });
 
@@ -26,6 +29,9 @@ class Device {
 
   /// 반쯤 접힌 자리.
   final Rect? fold;
+
+  /// iPhone Duo의 접힘. 안드로이드는 Flutter가 [fold]를 직접 알려줍니다.
+  final HingeStatus? hinge;
   final TargetPlatform platform;
 
   static const phone = Device('phone', Size(393, 852),
@@ -43,12 +49,15 @@ class Device {
 
   /// iPhone Duo를 닫았을 때와 폈을 때, 반쯤 접었을 때.
   static const duoClosed = Device('duo-closed', Size(466, 678),
-      padding: EdgeInsets.fromLTRB(0, 20, 62, 21));
+      padding: EdgeInsets.fromLTRB(0, 20, 62, 21),
+      hinge: HingeStatus.closed);
   static const duoOpen = Device('duo-open', Size(951, 669),
-      padding: EdgeInsets.fromLTRB(0, 24, 68, 21));
+      padding: EdgeInsets.fromLTRB(0, 24, 68, 21),
+      hinge: HingeStatus.fullyOpen);
   static const duoHalf = Device('duo-half', Size(951, 669),
       padding: EdgeInsets.fromLTRB(0, 24, 68, 21),
-      fold: Rect.fromLTWH(455.5, 0, 40, 669));
+      fold: Rect.fromLTWH(455.5, 0, 40, 669),
+      hinge: HingeStatus.partiallyOpen);
 
   /// 갤럭시 폴드를 폈을 때와 노트북처럼 세웠을 때.
   static const foldOpen = Device('fold-open', Size(832, 750),
@@ -83,6 +92,40 @@ class Device {
   ];
 }
 
+/// iPhone Duo의 경첩을 흉내 냅니다.
+class _Hinge extends FoldablePlatform {
+  _Hinge(this.device);
+
+  final Device device;
+
+  @override
+  Future<FoldableData> getSnapshot() async {
+    final status = device.hinge;
+    if (status == null) return FoldableData.unsupported;
+    return FoldableData(
+      capabilities: const FoldableCapabilities(
+        supportLevel: FoldableSupportLevel.available,
+        isFoldable: true,
+        hingeApiPresent: true,
+        regionApiPresent: true,
+        angleUnitVerified: true,
+        strategy: 'test',
+      ),
+      status: status,
+      angleDegrees: null,
+      regions: [
+        if (device.fold case final fold?)
+          ReservedRegion(
+              kind: ReservedRegionKind.division, bounds: fold, isActive: true),
+      ],
+      displayFeatures: const [],
+    );
+  }
+
+  @override
+  Stream<FoldableData> get events => const Stream.empty();
+}
+
 /// 가짜 세상 위에 앱을 띄우고, 시간을 흘리고, 사진을 찍습니다.
 class Stage {
   Stage._(this.tester, this.world, this.device);
@@ -110,6 +153,8 @@ class Stage {
     });
     // 테스트는 그림자를 단색으로 그리므로, 사진에는 진짜 그림자를 씁니다.
     debugDisableShadows = false;
+    debugDefaultTargetPlatformOverride = device.platform;
+    FoldablePlatform.instance = _Hinge(device);
     final fake = world ?? await FakeWorld.create();
     setUp?.call(fake);
     final view = tester.view
@@ -118,10 +163,10 @@ class Stage {
       ..padding = _padding(device.padding)
       ..viewPadding = _padding(device.padding)
       ..displayFeatures = [
-        if (device.fold case final fold?)
+        if ((device.fold, device.hinge) case (final fold?, null))
           ui.DisplayFeature(
-            bounds: Rect.fromLTRB(fold.left * _ratio, fold.top * _ratio,
-                fold.right * _ratio, fold.bottom * _ratio),
+            // 엔진은 접힌 자리를 논리 픽셀로 바꿔서 알려줍니다.
+            bounds: fold,
             type: ui.DisplayFeatureType.fold,
             state: ui.DisplayFeatureState.postureHalfOpened,
           ),
@@ -168,21 +213,48 @@ class Stage {
   }
 
   Future<void> tap(Finder finder) async {
-    await tester.tap(finder);
+    await tester.tap(await reveal(finder));
     await run(const Duration(milliseconds: 700));
+  }
+
+  static final _lists = find.byWidgetPredicate((w) =>
+      w is Scrollable && w.axisDirection == AxisDirection.down);
+
+  /// 화면 밖에 있으면 밀어서 보이게 합니다. 낮은 창에서는 목록 아래쪽이 아직
+  /// 만들어지지도 않았습니다.
+  Future<Finder> reveal(Finder finder) async {
+    if (finder.hitTestable().evaluate().isNotEmpty) return finder.last;
+    if (finder.evaluate().isEmpty) {
+      // 이미 지나쳐 왔을 수도 있으니 맨 위에서부터 훑습니다.
+      tester.state<ScrollableState>(_lists.last).position.jumpTo(0);
+      await tester.pump();
+    }
+    if (finder.evaluate().isEmpty) {
+      await tester.scrollUntilVisible(finder, 120, scrollable: _lists.last);
+    }
+    await tester.ensureVisible(finder.last);
+    await run(const Duration(milliseconds: 300));
+    return finder.last;
+  }
+
+  /// 키보드가 올라온 것처럼 창 아래를 가립니다.
+  Future<void> keyboard(double height) async {
+    tester.view
+      ..viewInsets = FakeViewPadding(bottom: height * _ratio)
+      ..padding = _padding(device.padding.copyWith(bottom: 0));
+    await run(const Duration(milliseconds: 400));
   }
 
   /// 첫 티켓의 카운트다운을 엽니다. 넓은 화면에서는 크게 보기를 누릅니다.
   Future<void> openFirstTicket() async {
     final expand = find.bySemanticsLabel('크게 보기');
-    if (expand.evaluate().isNotEmpty) return tap(expand.last);
+    if (expand.evaluate().isNotEmpty) return tap(expand);
     await tapText(world.store.tickets.first.displayTitle);
   }
 
-  Future<void> tapText(String text) => tap(find.text(text).last);
+  Future<void> tapText(String text) => tap(find.text(text));
 
-  Future<void> tapLabel(String label) =>
-      tap(find.bySemanticsLabel(label).last);
+  Future<void> tapLabel(String label) => tap(find.bySemanticsLabel(label));
 
   /// 그리다가 넘치거나 던진 오류가 없는지 보고, 필요하면 사진을 남깁니다.
   Future<void> shoot(String name) async {
@@ -204,7 +276,8 @@ class Stage {
   /// 남은 타이머까지 정리합니다.
   Future<void> close() async {
     await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump(const Duration(seconds: 12));
+    await tester.pump(const Duration(seconds: 25));
     debugDisableShadows = true;
+    debugDefaultTargetPlatformOverride = null;
   }
 }

@@ -64,6 +64,8 @@ class _QuickDrillScreenState extends State<QuickDrillScreen> {
             : _finished
                 ? _result()
                 : null,
+        hands: !_captcha,
+        sky: const StageSign(),
         child: _started && !_finished
             ? KeyedSubtree(
                 key: ValueKey(_times.length),
@@ -98,21 +100,26 @@ class _QuickDrillScreenState extends State<QuickDrillScreen> {
           onStart: _start,
         );
 
-  Widget _captchaRound() => SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
-        child: Center(
-          child: Column(
-            children: [
+  Widget _captchaRound() {
+    final low = CaptchaPad.isLow(context);
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(20, low ? 6 : 24, 20, low ? 6 : 24),
+      child: Center(
+        child: Column(
+          children: [
+            if (!low) ...[
               ElapsedText(
                 style: AppText.digits(34,
                     weight: 640, width: 100, color: AppColors.dark.text),
               ),
               const SizedBox(height: 16),
-              CaptchaPad(onSolved: _solved),
             ],
-          ),
+            CaptchaPad(onSolved: _solved),
+          ],
         ),
-      );
+      ),
+    );
+  }
 
   Widget _seatRound() => SeatPad(onSecured: (us, _) => _solved(us));
 

@@ -156,7 +156,8 @@ class _TimingScreenState extends State<TimingScreen>
           Positioned.fromRect(
             rect: g.words,
             child: Align(
-              alignment: Alignment.bottomCenter,
+              alignment:
+                  g.beside ? Alignment.center : Alignment.bottomCenter,
               child: Text('화면 어디든 한 번 톡 누르세요',
                   style: AppText.body.copyWith(color: AppColors.dark.textDim)),
             ),

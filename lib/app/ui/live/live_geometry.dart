@@ -13,6 +13,7 @@ class LiveGeometry {
   const LiveGeometry({
     required this.stage,
     required this.header,
+    required this.titleWidth,
     required this.clock,
     required this.panel,
     required this.hint,
@@ -24,6 +25,9 @@ class LiveGeometry {
 
   /// 위쪽 버튼과 제목.
   final Rect header;
+
+  /// 제목이 뻗을 수 있는 폭. 버튼은 화면 끝까지 가지만 제목은 숫자 위에만 둡니다.
+  final double titleWidth;
 
   /// 숫자 아래의 서버 시각.
   final Rect clock;
@@ -40,6 +44,9 @@ class LiveGeometry {
 
   static const _page = 20.0;
   static const _headerHeight = 126.0;
+
+  /// 조작 영역이 옆에 있을 때, 그 위를 지나가는 버튼 줄의 높이.
+  static const _barHeight = 60.0;
 
   /// 조작 영역에 꼭 필요한 높이.
   static const panelHeight = 232.0;
@@ -66,8 +73,9 @@ class LiveGeometry {
       return _build(
         stageBox: Rect.fromLTRB(left, top, fold.left - 12, bottom),
         lineY: size.height * .68,
-        panel: Rect.fromLTRB(fold.right + 20, top, right, bottom),
+        panel: Rect.fromLTRB(fold.right + 20, top + _barHeight, right, bottom),
         side: true,
+        headerRight: right,
       );
     }
     final beside = size.width > size.height * 1.05 &&
@@ -77,8 +85,11 @@ class LiveGeometry {
       return _build(
         stageBox: Rect.fromLTRB(left, top, right - width - 24, bottom),
         lineY: size.height * (size.height < 560 ? .76 : .70),
-        panel: Rect.fromLTRB(right - width, top, right, bottom),
+        panel: Rect.fromLTRB(right - width, top + _barHeight, right, bottom),
         side: true,
+        headerRight: right,
+        // 마지막 10초에는 조작 영역이 사라지므로 숫자가 화면 한가운데로 옵니다.
+        finale: Rect.fromLTRB(left, top, right, bottom),
       );
     }
     final inset = math.max(0.0, (right - left - 560) / 2);
@@ -96,9 +107,12 @@ class LiveGeometry {
     required double lineY,
     required Rect panel,
     required bool side,
+    double? headerRight,
+    Rect? finale,
   }) {
-    final header = Rect.fromLTWH(
-        stageBox.left, stageBox.top, stageBox.width, _headerHeight);
+    final last = finale ?? stageBox;
+    final header = Rect.fromLTRB(stageBox.left, stageBox.top,
+        headerRight ?? stageBox.right, stageBox.top + _headerHeight);
     final room = lineY - stageBox.top;
     // 아주 납작한 창에서는 제목 아래 공간이 모자라므로 숫자가 제목 옆까지 올라옵니다.
     final under = room > 250 ? header.bottom + 6 : stageBox.top + 46;
@@ -109,19 +123,21 @@ class LiveGeometry {
     final radius = (room * .022).clamp(7.0, 13.0);
     return LiveGeometry(
       header: header,
+      titleWidth: stageBox.width,
       clock: clock,
       panel: panel,
-      hint: Rect.fromLTRB(
-          stageBox.left, lineY + 26, stageBox.right, lineY + 86),
+      hint: Rect.fromLTRB(last.left, lineY + 26, last.right, lineY + 86),
       side: side,
       maxDigits: math.min(stageBox.width * .58, 440),
       stage: StageGeometry(
         digits: Rect.fromLTRB(
             stageBox.left, under, stageBox.right, clock.top - 8),
-        counting: Rect.fromLTRB(stageBox.left, stageBox.top + 12,
-            stageBox.right, lineY - bounce - radius * 2 - 10),
+        counting: Rect.fromLTRB(last.left, stageBox.top + 12, last.right,
+            lineY - bounce - radius * 2 - 10),
+        opened: Rect.fromLTRB(last.left, finale == null ? under : last.top + 12,
+            last.right, clock.top + (finale == null ? -8 : 10)),
         lineY: lineY,
-        sunX: stageBox.center.dx,
+        sunX: last.center.dx,
         sunRadius: radius,
         bounce: bounce,
       ),

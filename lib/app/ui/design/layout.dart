@@ -37,6 +37,13 @@ class AppLayout {
   /// 시트를 아래에서 올리지 않고 가운데 띄울지.
   bool get floatingSheets => size.width >= 640 && size.height >= 480;
 
+  /// 시트가 뜰 쪽을 가리키는 점. 반쯤 접힌 화면에서는 손이 닿는 아래쪽이나 오른쪽
+  /// 면에 띄워 카운트다운을 가리지 않습니다. 세워 두고 글자를 칠 때는 키보드가
+  /// 아래쪽 면을 차지하므로 위쪽 면에 띄웁니다.
+  Offset sheetAnchor({bool typing = false}) => isTabletop && typing
+      ? Offset.zero
+      : Offset(size.width, size.height);
+
   /// 세로가 아주 짧은 창(가로로 든 휴대폰, 닫은 iPhone Duo).
   bool get isShort => size.height < 560;
 

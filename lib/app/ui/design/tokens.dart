@@ -126,6 +126,9 @@ abstract final class Beam {
   static const horizontal = LinearGradient(colors: colors);
 
   static const ink = Color(0xFF0B0C12);
+
+  /// 검은 티켓의 종이. 어두운 화면의 바탕보다 조금 밝아 모양이 드러납니다.
+  static const paper = Color(0xFF14161F);
 }
 
 /// 여백은 4의 배수만 씁니다.

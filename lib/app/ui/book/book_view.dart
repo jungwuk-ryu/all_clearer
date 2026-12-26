@@ -90,7 +90,7 @@ class _Grid extends StatelessWidget {
               Pressable(
                 label: '${stub.title} 자세히 보기',
                 onTap: () => showAppSheet<void>(context,
-                    builder: (_) => StubSheet(id: stub.id)),
+                    typing: true, builder: (_) => StubSheet(id: stub.id)),
                 child: StubCard(stub: stub, width: width, compact: true),
               ),
           ],

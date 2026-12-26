@@ -35,10 +35,14 @@ class StubCard extends StatelessWidget {
   static double heightFor(double width, {bool compact = false}) =>
       width * (compact ? 1.42 : 1.36);
 
+  /// 뜯는 선의 높이.
+  static double cutFor(double width, {bool compact = false}) =>
+      heightFor(width, compact: compact) * (compact ? .56 : .60);
+
   @override
   Widget build(BuildContext context) {
     final height = heightFor(width, compact: compact);
-    final cut = height * (compact ? .56 : .60);
+    final cut = cutFor(width, compact: compact);
     final body = _body(context, height, cut);
     if (tear == 0) return body;
     // 선을 따라 위아래로 갈라집니다.
@@ -78,7 +82,7 @@ class StubCard extends StatelessWidget {
           decoration: ShapeDecoration(
             shape: TicketBorder(
                 cut: cut, radius: unit * 9, notch: unit * 3.4),
-            color: const Color(0xFF14161F),
+            color: Beam.paper,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -234,6 +238,8 @@ class StubArt extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
+    // 햇무리가 뜯는 선 아래까지 번지지 않게 합니다.
+    canvas.clipRect(rect);
     final line = size.height * .74;
     final site = Color(stub.color ?? 0xFF4F6BF0);
     final x = size.width * (.28 + .44 * _random.nextDouble());

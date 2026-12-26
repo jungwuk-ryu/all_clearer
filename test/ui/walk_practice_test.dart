@@ -14,7 +14,7 @@ void main() {
     await stage.tapText('손끝 맞추기');
     await stage.shoot('60-timing-intro');
     final start = stage.world.clock.us;
-    await tester.tap(find.text('시작하기'));
+    await tester.tap(await stage.reveal(find.text('시작하기')));
     var beat = start + 3400000;
     for (var round = 0; round < 8; round++) {
       // 매번 조금씩 다르게, 신호보다 30ms 일찍 눌러 45ms 늦게 뗍니다.
@@ -42,6 +42,7 @@ void main() {
     await stage.tapText('보안문자');
     await stage.shoot('63-captcha-intro');
     await stage.tapText('시작하기');
+    await stage.keyboard(stage.device.size.height < 480 ? 200 : 300);
     for (var i = 0; i < 5; i++) {
       if (i == 1) await stage.shoot('64-captcha');
       final painter = tester
@@ -62,7 +63,7 @@ void main() {
     await stage.tapText('연습');
     await stage.tapText('좌석 잡기');
     await stage.shoot('66-seat-intro');
-    await tester.tap(find.text('시작하기'));
+    await tester.tap(await stage.reveal(find.text('시작하기')));
     await stage.run(const Duration(milliseconds: 400));
     await stage.shoot('67-seat');
     expect(find.byType(SeatPad), findsOneWidget);
@@ -76,14 +77,14 @@ void main() {
     await stage.tapText('실전 리허설');
     await stage.shoot('68-rehearsal-intro');
     final start = stage.world.clock.us;
-    await tester.tap(find.text('13초 뒤 오픈'));
+    await tester.tap(await stage.reveal(find.text('13초 뒤 오픈')));
     await stage.runUntil(start + 13000000 - 3200000);
     await stage.shoot('69-rehearsal-count');
-    await tester.tap(find.text('예매하기'));
+    await tester.tap(await stage.reveal(find.text('예매하기')));
     await stage.run(const Duration(milliseconds: 200));
     await stage.shoot('70-rehearsal-early');
     await stage.runUntil(start + 13000000 + 160000);
-    await tester.tap(find.text('예매하기'));
+    await tester.tap(await stage.reveal(find.text('예매하기')));
     await stage.run(const Duration(milliseconds: 700));
     await stage.shoot('71-rehearsal-queue');
     await stage.run(const Duration(seconds: 8));

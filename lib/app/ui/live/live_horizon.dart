@@ -4,7 +4,6 @@ import '../../core/cue/cue_plan.dart';
 import '../../live/live_session.dart';
 import '../widgets/frame_clock.dart';
 import '../widgets/horizon.dart';
-import '../widgets/stage.dart';
 
 /// 카운트다운에 맞춰 밝아지는 지평선.
 class LiveHorizon extends HorizonState {

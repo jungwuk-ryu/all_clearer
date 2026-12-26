@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../design/layout.dart';
 import '../design/tokens.dart';
 import '../widgets/buttons.dart';
 
@@ -134,8 +135,12 @@ class _SeatPadState extends State<SeatPad> {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
+    final layout = AppLayout.of(context);
+    // 세워 두면 위쪽 면이 통째로 무대가 되므로 무대 표시를 빼고 자리를 키웁니다.
+    final head = layout.isTabletop ? 0.0 : 40.0;
     return LayoutBuilder(builder: (context, box) {
-      final wide = box.maxWidth > box.maxHeight * 1.2;
+      final wide = layout.isBook || box.maxWidth > box.maxHeight * 1.2;
+      final fold = layout.isBook ? layout.fold : null;
       final controls = Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -156,14 +161,14 @@ class _SeatPadState extends State<SeatPad> {
       );
       final map = LayoutBuilder(builder: (context, area) {
         final cell = math.min(area.maxWidth / _game.columns,
-            (area.maxHeight - 40) / _game.rows);
-        final size = Size(cell * _game.columns, cell * _game.rows + 40);
+            (area.maxHeight - head) / _game.rows);
+        final size = Size(cell * _game.columns, cell * _game.rows + head);
         return Center(
           child: GestureDetector(
             onTapDown: (d) {
               final x = d.localPosition.dx ~/ cell;
-              final y = (d.localPosition.dy - 40) ~/ cell;
-              if (d.localPosition.dy < 40 ||
+              final y = (d.localPosition.dy - head) ~/ cell;
+              if (d.localPosition.dy < head ||
                   x < 0 ||
                   x >= _game.columns ||
                   y >= _game.rows) {
@@ -178,6 +183,7 @@ class _SeatPadState extends State<SeatPad> {
                 atUs: _watch.elapsedMicroseconds,
                 selected: _selected,
                 cell: cell,
+                head: head,
               ),
             ),
           ),
@@ -188,9 +194,25 @@ class _SeatPadState extends State<SeatPad> {
         child: wide
             ? Row(
                 children: [
-                  Expanded(child: map),
-                  const SizedBox(width: 28),
-                  SizedBox(width: 280, child: controls),
+                  if (fold != null)
+                    SizedBox(
+                        width: fold.left -
+                            MediaQuery.paddingOf(context).left -
+                            32,
+                        child: map)
+                  else
+                    Expanded(child: map),
+                  SizedBox(width: fold == null ? 28 : fold.width + 24),
+                  if (fold != null)
+                    Expanded(
+                      child: Center(
+                        child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 320),
+                            child: controls),
+                      ),
+                    )
+                  else
+                    SizedBox(width: 280, child: controls),
                 ],
               )
             : Column(
@@ -213,6 +235,7 @@ class _SeatPainter extends CustomPainter {
     required this.atUs,
     required this.selected,
     required this.cell,
+    required this.head,
   });
 
   final SeatGame game;
@@ -220,32 +243,22 @@ class _SeatPainter extends CustomPainter {
   final int? selected;
   final double cell;
 
+  /// 무대가 차지하는 높이. 0이면 그리지 않습니다.
+  final double head;
+
   @override
   void paint(Canvas canvas, Size size) {
-    final stage = RRect.fromRectAndRadius(
-        Rect.fromLTWH(size.width * .22, 0, size.width * .56, 26),
-        const Radius.circular(9));
-    canvas.drawRRect(stage, Paint()..color = const Color(0x1FFFFFFF));
-    final label = TextPainter(
-      text: TextSpan(
-          text: 'STAGE',
-          style: AppText.digits(11,
-                  weight: 700, width: 120, color: const Color(0x99FFFFFF))
-              .copyWith(letterSpacing: 2)),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    label
-      ..paint(canvas,
-          Offset((size.width - label.width) / 2, 13 - label.height / 2))
-      ..dispose();
-
+    if (head > 0) _stage(canvas, size);
     final gap = cell * .13;
     final taken = Paint()..color = const Color(0x1AFFFFFF);
     for (var seat = 0; seat < game.columns * game.rows; seat++) {
       final column = seat % game.columns;
       if (game.isAisle(column)) continue;
-      final rect = Rect.fromLTWH(column * cell + gap,
-          40 + seat ~/ game.columns * cell + gap, cell - gap * 2, cell - gap * 2);
+      final rect = Rect.fromLTWH(
+          column * cell + gap,
+          head + seat ~/ game.columns * cell + gap,
+          cell - gap * 2,
+          cell - gap * 2);
       final shape = RRect.fromRectAndRadius(rect, Radius.circular(cell * .24));
       final open = game.isOpen(seat, atUs);
       if (seat == selected) {
@@ -265,6 +278,47 @@ class _SeatPainter extends CustomPainter {
     }
   }
 
+  void _stage(Canvas canvas, Size size) {
+    final stage = RRect.fromRectAndRadius(
+        Rect.fromLTWH(size.width * .22, 0, size.width * .56, 26),
+        const Radius.circular(9));
+    canvas.drawRRect(stage, Paint()..color = const Color(0x1FFFFFFF));
+    final label = TextPainter(
+      text: TextSpan(
+          text: 'STAGE',
+          style: AppText.digits(11,
+                  weight: 700, width: 120, color: const Color(0x99FFFFFF))
+              .copyWith(letterSpacing: 2)),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    label
+      ..paint(canvas,
+          Offset((size.width - label.width) / 2, 13 - label.height / 2))
+      ..dispose();
+  }
+
   @override
   bool shouldRepaint(_SeatPainter old) => true;
+}
+
+/// 세워 둔 화면의 위쪽 면에 놓는 무대. 좌석은 아래쪽 면에 깔립니다.
+class StageSign extends StatelessWidget {
+  const StageSign({super.key});
+
+  @override
+  Widget build(BuildContext context) => Align(
+        alignment: Alignment.bottomCenter,
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 26),
+          child: ExcludeSemantics(
+            child: Text(
+              'STAGE',
+              textScaler: TextScaler.noScaling,
+              style: AppText.digits(58,
+                      weight: 800, width: 130, color: const Color(0xE6FFFFFF))
+                  .copyWith(letterSpacing: 5),
+            ),
+          ),
+        ),
+      );
 }

@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../core/timing/countdown_text.dart';
 import '../../data/settings.dart';
+import '../../data/ticket.dart';
 import '../../live/live_session.dart';
 import '../design/app_icons.dart';
 import '../design/layout.dart';
@@ -162,6 +163,7 @@ class _LiveViewState extends State<LiveView>
           rect: g.header,
           child: calm(_Header(
             session: session,
+            titleWidth: g.titleWidth,
             onClose: widget.onClose,
             onExpand: widget.onExpand,
             onPip: session.services.pip.isSupported ? _pip : null,
@@ -249,12 +251,14 @@ class _LiveViewState extends State<LiveView>
 class _Header extends StatelessWidget {
   const _Header({
     required this.session,
+    required this.titleWidth,
     required this.onClose,
     required this.onExpand,
     required this.onPip,
   });
 
   final LiveSession session;
+  final double titleWidth;
   final VoidCallback? onClose;
   final VoidCallback? onExpand;
   final VoidCallback? onPip;
@@ -305,6 +309,18 @@ class _Header extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 16),
+          SizedBox(
+            width: titleWidth,
+            child: _title(colors, ticket, when),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _title(AppColors colors, Ticket ticket, String when) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
           Row(
             children: [
               SiteMark(ticket.source, size: 20),
@@ -330,7 +346,5 @@ class _Header extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
+      );
 }

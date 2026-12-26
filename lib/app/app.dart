@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart';
 import 'package:foldable/foldable.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -124,8 +125,11 @@ class _AllClearAppState extends State<AllClearApp> {
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
           scrollBehavior: const _AppScroll(),
           builder: (context, child) => FoldableProvider(
-            // 반쯤 접으면 시트와 팝업도 한쪽 면에 모읍니다.
-            bridgeMode: DisplayFeatureBridgeMode.full,
+            // 반쯤 접으면 시트와 팝업도 한쪽 면에 모읍니다. 안드로이드는 Flutter가
+            // 접힌 자리를 직접 알려주므로 iPhone Duo에서만 이어 줍니다.
+            bridgeMode: defaultTargetPlatform == TargetPlatform.iOS
+                ? DisplayFeatureBridgeMode.full
+                : DisplayFeatureBridgeMode.none,
             child: MediaQuery.withClampedTextScaling(
               maxScaleFactor: 1.5,
               child: GlassPolicy(

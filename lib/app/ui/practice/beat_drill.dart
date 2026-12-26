@@ -62,13 +62,14 @@ class BeatDrill extends ChangeNotifier implements Countdown, Performer {
     _downs.clear();
     _round = 0;
     _nextBooked = false;
-    if (settings.sound) {
-      await services.cues.sound.prepare(settings.soundTheme);
-    }
-    if (_disposed) return;
-    _running = true;
     services.cues.disarm();
     services.spotlight.take(this);
+    if (settings.sound) await services.cues.openSound(settings.soundTheme);
+    if (_disposed) {
+      services.cues.closeSound();
+      return;
+    }
+    _running = true;
     _beatAtUs = services.clock.nowUs() + 3400000;
     _book(_beatAtUs);
     services.keepAwake(true);
@@ -135,6 +136,7 @@ class BeatDrill extends ChangeNotifier implements Countdown, Performer {
     _timer = null;
     services.cues.sound.cancel();
     services.cues.haptics.cancel();
+    services.cues.closeSound();
     services.keepAwake(false);
     services.spotlight.leave(this);
   }
@@ -149,6 +151,7 @@ class BeatDrill extends ChangeNotifier implements Countdown, Performer {
   void dispose() {
     _disposed = true;
     _stop();
+    services.spotlight.leave(this);
     super.dispose();
   }
 }

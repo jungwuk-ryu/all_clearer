@@ -46,11 +46,6 @@ void main() {
   testWidgets('예매처를 찾는다', (tester) async {
     final stage =
         await Stage.open(tester, Device.current, setUp: fillWorld);
-    await tester.scrollUntilVisible(find.text('더 찾기'), 200,
-        scrollable: find.byType(Scrollable).first);
-    await stage.run(const Duration(milliseconds: 300));
-    await tester.drag(find.byType(ListView).first, const Offset(0, -140));
-    await stage.run(const Duration(milliseconds: 600));
     await stage.tapText('더 찾기');
     await stage.shoot('53-site-picker');
     await tester.enterText(find.byType(EditableText).last, 'ㅅㄱㅅㅊ');

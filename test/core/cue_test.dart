@@ -15,11 +15,15 @@ class FakeSound implements SoundOutput {
   int prepared = 0;
   int refreshed = 0;
   int cancelled = 0;
+  int released = 0;
+
+  /// 장치가 켜지지 않는 기기.
+  bool broken = false;
 
   @override
   Future<bool> prepare(SoundTheme theme) async {
     prepared++;
-    return true;
+    return !broken;
   }
 
   @override
@@ -37,7 +41,7 @@ class FakeSound implements SoundOutput {
   @override
   int? get outputLatencyUs => null;
   @override
-  Future<void> release() async {}
+  Future<void> release() async => released++;
 }
 
 class FakeHaptics implements HapticOutput {
@@ -150,6 +154,60 @@ void main() {
       async.elapse(const Duration(seconds: 5));
       expect(engine.isArmed, isFalse);
       expect(async.periodicTimerCount, 0);
+      expect(sound.released, 0);
+      async.elapse(const Duration(seconds: 20));
+      expect(sound.released, 1);
+    });
+  });
+
+  test('소리 장치는 10분 전에 켠다', () {
+    run((async, engine, sound, haptics, voice) {
+      engine.arm(3600000000, const Settings());
+      async.elapse(const Duration(minutes: 49));
+      expect(sound.prepared, 0);
+      async.elapse(const Duration(minutes: 2));
+      expect(sound.prepared, 1);
+      // 켠 채로 다른 소리를 들어 봐도 꺼지지 않습니다.
+      engine
+        ..openSound(SoundTheme.values.last)
+        ..closeSound();
+      async.elapse(const Duration(minutes: 1));
+      expect(sound.released, 0);
+    });
+  });
+
+  test('소리 장치가 켜지지 않으면 5초마다 다시 해 본다', () {
+    run((async, engine, sound, haptics, voice) {
+      sound.broken = true;
+      engine.arm(14000000, const Settings());
+      async.elapse(const Duration(milliseconds: 4900));
+      expect(sound.prepared, 1);
+      sound.broken = false;
+      async.elapse(const Duration(milliseconds: 400));
+      expect(sound.prepared, 2);
+      // 이미 마지막 12초에 들어섰으므로 남은 신호를 곧바로 예약합니다.
+      expect(sound.cues.last.atUs, 14000000);
+    });
+  });
+
+  test('시계를 고쳐도 같은 말을 두 번 하지 않는다', () {
+    run((async, engine, sound, haptics, voice) {
+      engine.arm(61000000, const Settings());
+      async.elapse(const Duration(milliseconds: 1002));
+      expect(voice.spoken, ['1분 남았어요']);
+      engine.arm(61008000, const Settings());
+      async.elapse(const Duration(seconds: 1));
+      expect(voice.spoken, ['1분 남았어요']);
+    });
+  });
+
+  test('먼 티켓에는 긴 타이머를 걸지 않는다', () {
+    run((async, engine, sound, haptics, voice) {
+      // 웹의 타이머는 24.8일이 넘으면 곧바로 울립니다.
+      engine.arm(const Duration(days: 60).inMicroseconds, const Settings());
+      async.elapse(const Duration(seconds: 1));
+      expect(async.nonPeriodicTimerCount, 0);
+      expect(voice.spoken, isEmpty);
     });
   });
 

@@ -36,6 +36,34 @@ class DrillGeometry {
 
   double get line => lineY / size.height;
 
+  /// 제목 줄 아래, 직접 해 보는 내용이 놓일 칸.
+  ///
+  /// 반쯤 접힌 화면에서는 접힌 자리를 피합니다. [hands]면 손이 닿는 면에 놓고, 책처럼
+  /// 접었을 때는 두 면을 다 내줍니다.
+  static Rect bodyOf(BuildContext context, {required bool hands}) {
+    final layout = AppLayout.of(context);
+    final size = layout.size;
+    final pad = MediaQuery.paddingOf(context);
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    final fold = layout.fold;
+    final body = Rect.fromLTRB(
+      pad.left,
+      pad.top + 60,
+      size.width - pad.right,
+      size.height - math.max(keyboard, math.max(pad.bottom, 12)),
+    );
+    if (layout.isTabletop) {
+      return hands
+          ? Rect.fromLTRB(body.left, fold!.bottom, body.right, body.bottom)
+          : Rect.fromLTRB(body.left, body.top, body.right,
+              math.min(fold!.top, body.bottom));
+    }
+    if (layout.isBook && !hands) {
+      return Rect.fromLTRB(body.left, body.top, fold!.left, body.bottom);
+    }
+    return body;
+  }
+
   /// [line]은 접히지 않은 화면에서 선의 높이(0~1)입니다. 글과 버튼이 없는 장면이면
   /// [panel]을 꺼서 폭을 다 씁니다.
   static DrillGeometry of(
@@ -53,7 +81,7 @@ class DrillGeometry {
     final bottom = size.height - math.max(pad.bottom, 12) - 12;
 
     final flat = size.height < 480 && size.width > size.height * 1.3;
-    if (panel && (layout.isBook || flat)) {
+    if (layout.isBook || (panel && flat)) {
       final end = layout.isBook ? fold!.left : size.width * .52;
       final start = layout.isBook ? fold!.right : end;
       final lineY = size.height * .70;
@@ -87,6 +115,8 @@ class DrillScaffold extends StatefulWidget {
     required this.title,
     this.page,
     this.child,
+    this.hands = false,
+    this.sky,
     this.line,
     this.horizon,
     this.steps = 0,
@@ -100,6 +130,12 @@ class DrillScaffold extends StatefulWidget {
 
   /// 제목 아래, 안전 영역 안에 놓는 내용.
   final Widget? child;
+
+  /// [child]가 손으로 누르는 내용인지.
+  final bool hands;
+
+  /// 세워 둔 화면에서 [child]가 아래쪽 면에 있을 때 위쪽 면에 놓을 것.
+  final Widget? sky;
 
   /// 선의 높이(0~1). 비우면 선이 화면 아래로 가라앉습니다.
   final double? line;
@@ -132,6 +168,10 @@ class _DrillScaffoldState extends State<DrillScaffold> {
   @override
   Widget build(BuildContext context) {
     final still = MediaQuery.disableAnimationsOf(context);
+    final layout = AppLayout.of(context);
+    final standing = layout.isTabletop && widget.child != null;
+    final line =
+        standing ? layout.fold!.top / layout.size.height : widget.line ?? 1.14;
     return AppColorsScope(
       colors: AppColors.dark,
       child: AnnotatedRegion<SystemUiOverlayStyle>(
@@ -140,7 +180,7 @@ class _DrillScaffoldState extends State<DrillScaffold> {
           children: [
             Positioned.fill(
               child: TweenAnimationBuilder<double>(
-                tween: Tween(end: widget.line ?? 1.14),
+                tween: Tween(end: line),
                 duration: still ? Duration.zero : Motion.slow,
                 curve: Motion.ease,
                 builder: (context, line, _) => Horizon(
@@ -156,49 +196,53 @@ class _DrillScaffoldState extends State<DrillScaffold> {
                 child: widget.page ?? const SizedBox.shrink(),
               ),
             ),
-            Positioned.fill(
+            if (standing && widget.hands && widget.sky != null)
+              Positioned.fromRect(
+                rect: DrillGeometry.bodyOf(context, hands: false),
+                child: widget.sky!,
+              ),
+            Positioned.fromRect(
+              rect: DrillGeometry.bodyOf(context, hands: widget.hands),
+              child: AnimatedSwitcher(
+                duration: Motion.normal,
+                layoutBuilder: _fill,
+                child: widget.child ?? const SizedBox.shrink(),
+              ),
+            ),
+            Positioned(
+              left: 0,
+              top: 0,
+              right: 0,
               child: SafeArea(
-                minimum: const EdgeInsets.only(bottom: 12),
-                child: Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-                      child: Row(
-                        children: [
-                          GlassIconButton(AppIcons.close,
-                              label: '연습 끝내기',
-                              onTap: () => Navigator.of(context).maybePop()),
-                          const SizedBox(width: 14),
-                          // 글자를 눌러도 아래 화면이 눌린 것으로 칩니다.
-                          Expanded(
-                            child: IgnorePointer(
-                              child: Semantics(
-                                header: true,
-                                child: Text(widget.title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: AppText.heading.copyWith(
-                                        color: AppColors.dark.text)),
-                              ),
-                            ),
-                          ),
-                          if (widget.steps > 0)
-                            IgnorePointer(
-                              child: StepDots(
-                                  steps: widget.steps, step: widget.step),
-                            ),
-                        ],
-                      ),
-                    ),
-                    if (widget.child case final child?)
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                  child: Row(
+                    children: [
+                      GlassIconButton(AppIcons.close,
+                          label: '연습 끝내기',
+                          onTap: () => Navigator.of(context).maybePop()),
+                      const SizedBox(width: 14),
+                      // 글자를 눌러도 아래 화면이 눌린 것으로 칩니다.
                       Expanded(
-                        child: AnimatedSwitcher(
-                          duration: Motion.normal,
-                          layoutBuilder: _fill,
-                          child: child,
+                        child: IgnorePointer(
+                          child: Semantics(
+                            header: true,
+                            child: Text(widget.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppText.heading
+                                    .copyWith(color: AppColors.dark.text)),
+                          ),
                         ),
                       ),
-                  ],
+                      if (widget.steps > 0)
+                        IgnorePointer(
+                          child:
+                              StepDots(steps: widget.steps, step: widget.step),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),

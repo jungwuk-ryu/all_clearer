@@ -66,6 +66,7 @@ class TicketEditor extends StatefulWidget {
       showAppSheet<Ticket>(
         context,
         full: true,
+        typing: true,
         builder: (_) => TicketEditor(
           services: AppScope.of(context),
           ticket: ticket,
@@ -621,6 +622,7 @@ class _TicketEditorState extends State<TicketEditor> {
           onTap: () async {
             final next = await showAppSheet<String>(
               context,
+              typing: true,
               builder: (_) => _UrlSheet(initial: _url ?? ''),
             );
             if (next != null) {

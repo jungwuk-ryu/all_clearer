@@ -17,17 +17,22 @@ class StageGeometry {
   const StageGeometry({
     required this.digits,
     Rect? counting,
+    Rect? opened,
     required this.lineY,
     required this.sunX,
     this.sunRadius = 9,
     this.bounce = 96,
-  }) : counting = counting ?? digits;
+  })  : counting = counting ?? digits,
+        opened = opened ?? digits;
 
   /// 숫자가 들어갈 칸.
   final Rect digits;
 
   /// 해가 튀는 동안의 칸. 해가 지나갈 자리를 비워 둡니다.
   final Rect counting;
+
+  /// 열린 순간 "GO"가 들어갈 칸.
+  final Rect opened;
   final double lineY;
   final double sunX;
   final double sunRadius;
@@ -40,13 +45,15 @@ class StageGeometry {
       other is StageGeometry &&
       other.digits == digits &&
       other.counting == counting &&
+      other.opened == opened &&
       other.lineY == lineY &&
       other.sunX == sunX &&
       other.sunRadius == sunRadius &&
       other.bounce == bounce;
 
   @override
-  int get hashCode => Object.hash(digits, counting, lineY, sunX, sunRadius, bounce);
+  int get hashCode =>
+      Object.hash(digits, counting, opened, lineY, sunX, sunRadius, bounce);
 }
 
 /// 카운트다운이 벌어지는 무대.
@@ -102,9 +109,11 @@ class StagePainter extends CustomPainter {
     // 카운트가 시작되기 직전에 해가 튈 자리를 비켜 줍니다.
     final make = Curves.easeInOut
         .transform(((12000000 - beat) / 1000000).clamp(0.0, 1.0));
-    final box = beat <= 0
-        ? geometry.digits
-        : Rect.lerp(geometry.digits, geometry.counting, make)!;
+    final box = open
+        ? geometry.opened
+        : beat <= 0
+            ? geometry.digits
+            : Rect.lerp(geometry.digits, geometry.counting, make)!;
     final String text;
     var style = const DigitStyle();
     if (readout == Readout.clock && (!counting || beat < -2600000)) {
@@ -243,15 +252,4 @@ class StagePainter extends CustomPainter {
       old.readout != readout ||
       old.countdown != countdown ||
       old.maxDigits != maxDigits;
-}
-
-/// 열린 뒤 빛이 차오르는 정도. [offsetUs]는 신호가 울린 뒤 지난 시간입니다.
-double floodAt(int offsetUs, {required bool flash}) {
-  if (offsetUs < 0) return 0;
-  final t = offsetUs / 1e6;
-  final peak = flash ? 1.0 : .42;
-  // 신호와 동시에 밝아져야 하므로 차오르는 시간은 아주 짧게 둡니다.
-  final up = (t / .09).clamp(0.0, 1.0);
-  final down = Curves.easeInOut.transform(((t - 1.7) / .9).clamp(0.0, 1.0));
-  return peak * up * (1 - down);
 }

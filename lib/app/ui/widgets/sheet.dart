@@ -9,19 +9,26 @@ import 'buttons.dart';
 import 'prose.dart';
 
 /// 아래에서 올라오는 시트. 넓은 화면에서는 가운데에 뜹니다.
+///
+/// 글자를 치는 칸이 있으면 [typing]을 켭니다.
 Future<T?> showAppSheet<T>(
   BuildContext context, {
   required WidgetBuilder builder,
   bool full = false,
+  bool typing = false,
 }) {
   final colors = AppColors.of(context);
-  final layout = AppLayout.of(context);
+  // 시트 안에서 또 시트를 열 때도 화면 전체를 보고 자리를 정합니다.
+  final layout =
+      AppLayout.of(Navigator.of(context, rootNavigator: true).context);
+  final anchor = layout.sheetAnchor(typing: typing);
   Widget scoped(BuildContext context) =>
       AppColorsScope(colors: colors, child: Builder(builder: builder));
 
   if (layout.floatingSheets) {
     return showGeneralDialog<T>(
       context: context,
+      anchorPoint: anchor,
       barrierDismissible: true,
       barrierLabel: '닫기',
       barrierColor: const Color(0x66060810),
@@ -58,6 +65,7 @@ Future<T?> showAppSheet<T>(
   }
   return showModalBottomSheet<T>(
     context: context,
+    anchorPoint: anchor,
     isScrollControlled: true,
     useSafeArea: true,
     backgroundColor: colors.raised,

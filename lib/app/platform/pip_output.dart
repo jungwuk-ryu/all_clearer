@@ -11,6 +11,7 @@ class PipScene {
     required this.beatAtUs,
     required this.clockOffsetUs,
     required this.golden,
+    this.flash = true,
   });
 
   final String title;
@@ -27,12 +28,16 @@ class PipScene {
   /// 골든 타이밍 보정이 들어갔는지.
   final bool golden;
 
+  /// 열리는 순간 화면을 환하게 밝힐지.
+  final bool flash;
+
   Map<String, Object> toMap() => {
         'title': title,
         'openAt': openAtUs,
         'beatAt': beatAtUs,
         'clockOffset': clockOffsetUs,
         'golden': golden,
+        'flash': flash,
       };
 }
 

@@ -15,7 +15,7 @@ void main() {
     });
     await stage.openFirstTicket();
     await stage.shoot('30-live-near');
-    await tester.tap(find.byType(SyncGauge));
+    await tester.tap(await stage.reveal(find.byType(SyncGauge)));
     await stage.run(const Duration(milliseconds: 700));
     await stage.shoot('31-sync');
     await stage.tapLabel('닫기');
@@ -65,7 +65,7 @@ void main() {
     });
     await stage.openFirstTicket();
     await stage.shoot('41-live-far');
-    await stage.tester.tap(find.bySemanticsLabel(RegExp('^오픈까지')));
+    await tester.tap(find.bySemanticsLabel(RegExp('^오픈까지')));
     await stage.run(const Duration(milliseconds: 600));
     await stage.shoot('42-live-clock-readout');
     await stage.tapLabel('돌아가기');

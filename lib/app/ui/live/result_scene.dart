@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -8,6 +10,7 @@ import '../../core/timing/opening.dart';
 import '../../data/ticket.dart';
 import '../../services/services.dart';
 import '../design/app_icons.dart';
+import '../design/layout.dart';
 import '../design/tokens.dart';
 import '../editor/ticket_editor.dart';
 import '../routes.dart';
@@ -57,6 +60,85 @@ Future<void> openTicketLink(BuildContext context, Ticket ticket) async {
   if (!opened && context.mounted) {
     showToast(context, '페이지를 열지 못했어요. 주소를 확인해 주세요.',
         icon: AppIcons.warningCircleFill);
+  }
+}
+
+/// 결과 화면의 자리. 티켓의 뜯는 선이 언제나 지평선에 놓입니다. 세워 둔 화면에서는
+/// 접힌 자리에서 뜯깁니다.
+@immutable
+class ResultGeometry {
+  const ResultGeometry._(this.lineY, this.card, this.words, this.beside);
+
+  final double lineY;
+  final Rect card;
+  final Rect words;
+
+  /// 글이 티켓 옆에 있는지.
+  final bool beside;
+
+  /// 글과 버튼에 필요한 높이.
+  static const _words = 262.0;
+
+  static ResultGeometry of(BuildContext context) {
+    final layout = AppLayout.of(context);
+    final pad = MediaQuery.paddingOf(context);
+    final size = layout.size;
+    final left = pad.left + 24;
+    final right = size.width - pad.right - 24;
+    final top = pad.top + 14;
+    final bottom = size.height - math.max(pad.bottom, 12) - 12;
+    const over = 1.36 * .60;
+    const under = 1.36 * .40;
+
+    ResultGeometry at(double lineY, double width, double x, Rect? words) {
+      final card = Rect.fromLTWH(x - width / 2,
+          lineY - StubCard.cutFor(width), width, StubCard.heightFor(width));
+      final box = math.min(right - left, 400.0);
+      return ResultGeometry._(
+        lineY,
+        card,
+        words ??
+            Rect.fromLTRB(x - box / 2, math.min(card.bottom + 44, bottom),
+                x + box / 2, bottom),
+        words != null,
+      );
+    }
+
+    if (layout.isTabletop) {
+      final lineY = layout.fold!.center.dy;
+      final width = math.min(
+          (lineY - top) / over, (bottom - lineY - _words + 60) / under);
+      return at(lineY, width.clamp(150, 300), size.width / 2, null);
+    }
+    if (layout.isBook || size.width > size.height) {
+      final lineY = size.height * .58;
+      final width =
+          math.min((lineY - top - 10) / over, (bottom - lineY - 20) / under);
+      final card = width.clamp(140.0, 300.0);
+      if (layout.fold case final fold?) {
+        final box = math.min(right - fold.right - 40, 340.0);
+        return at(
+          lineY,
+          card,
+          (left + fold.left) / 2,
+          Rect.fromCenter(
+              center: Offset(
+                  (fold.right + right) / 2, (top + bottom) / 2),
+              width: box,
+              height: bottom - top),
+        );
+      }
+      final box = math.min(right - left - card - 44, 340.0);
+      final start = (left + right - card - 56 - box) / 2;
+      return at(lineY, card, start + card / 2,
+          Rect.fromLTWH(start + card + 56, top, box, bottom - top));
+    }
+    // 글과 버튼 자리를 먼저 떼어 놓고, 남은 곳에 티켓을 키웁니다.
+    final room = bottom - top - _words - 44;
+    final width = math.min(size.height * .34, room / 1.36).clamp(150.0, 300.0);
+    final lineY = math.min(size.height * .5,
+        bottom - _words - 44 - width * under);
+    return at(lineY, width, size.width / 2, null);
   }
 }
 
@@ -153,83 +235,63 @@ class _ResultSceneState extends State<ResultScene>
   }
 
   @override
-  Widget build(BuildContext context) => AppColorsScope(
-        colors: AppColors.dark,
-        child: AnnotatedRegion<SystemUiOverlayStyle>(
-          value: SystemUiOverlayStyle.light,
-          child: Horizon(
-            state: _horizon,
-            line: .58,
-            child: SafeArea(
-              child: LayoutBuilder(builder: (context, box) {
-                final wide = box.maxWidth > box.maxHeight;
-                final width = wide
-                    ? (box.maxHeight * .58).clamp(150.0, 300.0)
-                    : (box.maxHeight * .34).clamp(170.0, 300.0);
-                final card = AnimatedBuilder(
+  Widget build(BuildContext context) {
+    final g = ResultGeometry.of(context);
+    return AppColorsScope(
+      colors: AppColors.dark,
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
+        child: Horizon(
+          state: _horizon,
+          line: g.lineY / MediaQuery.sizeOf(context).height,
+          child: Stack(
+            children: [
+              Positioned.fromRect(
+                rect: g.card,
+                child: AnimatedBuilder(
                   animation: _show,
-                  builder: (context, _) {
-                    final t = _show.value;
-                    final enter =
-                        Curves.easeOutBack.transform(_part(t, 0, .26));
-                    return Opacity(
-                      opacity: _part(t, 0, .10),
-                      child: Transform.translate(
-                        offset: Offset(0, 60 * (1 - enter)),
-                        child: Transform.scale(
-                          scale: .86 + .14 * enter,
-                          child: StubCard(
-                            stub: widget.stub,
-                            width: width,
-                            stamp: Curves.easeIn
-                                .transform(_part(t, .32, .40)),
-                            tear: Curves.easeOutBack
-                                .transform(_part(t, .62, .82)),
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                );
-                final words = FadeTransition(
+                  builder: (context, _) => _card(g.card.width),
+                ),
+              ),
+              Positioned.fromRect(
+                rect: g.words,
+                child: FadeTransition(
                   opacity: CurvedAnimation(
                       parent: _show, curve: const Interval(.76, 1)),
-                  child: _words(context),
-                );
-                return SingleChildScrollView(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                        minHeight: box.maxHeight, minWidth: box.maxWidth),
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: wide
-                          ? Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                card,
-                                const SizedBox(width: 56),
-                                SizedBox(width: 340, child: words),
-                              ],
-                            )
-                          : Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                card,
-                                const SizedBox(height: 48),
-                                ConstrainedBox(
-                                    constraints:
-                                        const BoxConstraints(maxWidth: 420),
-                                    child: words),
-                              ],
-                            ),
-                    ),
+                  child: Align(
+                    alignment:
+                        g.beside ? Alignment.center : Alignment.topCenter,
+                    child: SingleChildScrollView(
+                        child: Builder(builder: _words)),
                   ),
-                );
-              }),
-            ),
+                ),
+              ),
+            ],
           ),
         ),
-      );
+      ),
+    );
+  }
+
+  Widget _card(double width) {
+    final t = _show.value;
+    final enter = Curves.easeOutBack.transform(_part(t, 0, .26));
+    return Opacity(
+      opacity: _part(t, 0, .10),
+      child: Transform.translate(
+        offset: Offset(0, 60 * (1 - enter)),
+        child: Transform.scale(
+          scale: .86 + .14 * enter,
+          child: StubCard(
+            stub: widget.stub,
+            width: width,
+            stamp: Curves.easeIn.transform(_part(t, .32, .40)),
+            tear: Curves.easeOutBack.transform(_part(t, .62, .82)),
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _words(BuildContext context) {
     final colors = AppColors.of(context);

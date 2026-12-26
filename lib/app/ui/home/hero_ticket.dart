@@ -231,12 +231,13 @@ class _TicketStageState extends State<TicketStage>
         height: height,
         clipBehavior: Clip.antiAlias,
         decoration: ShapeDecoration(
-          color: Beam.ink,
+          color: Beam.paper,
           shape: TicketBorder(cut: cut, radius: 32),
         ),
         child: Horizon(
           state: _horizon,
           line: cut / height,
+          ink: Beam.paper,
           child: Stack(
             children: [
               if (widget.center == null)

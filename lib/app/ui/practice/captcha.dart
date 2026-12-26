@@ -20,6 +20,14 @@ class CaptchaPad extends StatefulWidget {
 
   static const length = 6;
 
+  /// 가로로 든 휴대폰처럼 키보드 위에 남는 높이가 아주 낮은지. 이때는 그림과 입력
+  /// 칸을 나란히 놓습니다.
+  static bool isLow(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    return size.width > 560 &&
+        size.height - MediaQuery.viewInsetsOf(context).bottom < 360;
+  }
+
   @override
   State<CaptchaPad> createState() => _CaptchaPadState();
 }
@@ -34,6 +42,7 @@ class _CaptchaPadState extends State<CaptchaPad>
       vsync: this, duration: const Duration(milliseconds: 380));
   final _input = TextEditingController();
   final _focus = FocusNode();
+  final _entry = GlobalKey();
   final _watch = Stopwatch()..start();
   late String _answer = _next();
   late int _seed = _random.nextInt(1 << 30);
@@ -79,99 +88,110 @@ class _CaptchaPadState extends State<CaptchaPad>
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 420),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AnimatedBuilder(
-            animation: _shake,
-            builder: (context, child) => Transform.translate(
-              offset: Offset(
-                  math.sin(_shake.value * math.pi * 5) *
-                      10 *
-                      (1 - _shake.value),
-                  0),
-              child: child,
-            ),
-            child: Semantics(
-              label: '보안문자 그림',
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(22),
-                child: SizedBox(
-                  height: 128,
-                  width: double.infinity,
-                  child: CustomPaint(
-                      painter: CaptchaPainter(text: _answer, seed: _seed)),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: Container(
-                  height: 60,
-                  alignment: Alignment.center,
-                  padding: const EdgeInsets.symmetric(horizontal: 18),
-                  decoration: ShapeDecoration(
-                    color: const Color(0x17FFFFFF),
-                    shape: RoundedSuperellipseBorder(
-                      borderRadius: BorderRadius.circular(20),
-                      side: BorderSide(
-                          color: _wrong
-                              ? colors.danger
-                              : const Color(0x1FFFFFFF),
-                          width: 1.4),
-                    ),
-                  ),
-                  child: TextField(
-                    controller: _input,
-                    focusNode: _focus,
-                    autofocus: true,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    keyboardAppearance: Brightness.dark,
-                    keyboardType: TextInputType.visiblePassword,
-                    textCapitalization: TextCapitalization.characters,
-                    textAlign: TextAlign.center,
-                    cursorColor: colors.accent,
-                    onChanged: _typed,
-                    inputFormatters: [
-                      FilteringTextInputFormatter.allow(RegExp('[a-zA-Z]')),
-                      LengthLimitingTextInputFormatter(CaptchaPad.length),
-                      _UpperCase(),
-                    ],
-                    style: AppText.digits(26,
-                            weight: 700, width: 110, color: colors.text)
-                        .copyWith(letterSpacing: 6),
-                    decoration: InputDecoration(
-                      isCollapsed: true,
-                      border: InputBorder.none,
-                      hintText: '여섯 글자',
-                      hintStyle:
-                          AppText.body.copyWith(color: colors.textFaint),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              GlassIconButton(AppIcons.refresh,
-                  size: 58, label: '다른 문자로 바꾸기', onTap: _renew),
-            ],
-          ),
-          SizedBox(
-            height: 32,
-            child: Center(
-              child: Text(
-                _wrong ? '달라요. 새 문자를 적어 주세요.' : '',
-                style: AppText.caption.copyWith(color: colors.danger),
-              ),
-            ),
-          ),
-        ],
+    final low = CaptchaPad.isLow(context);
+    final picture = AnimatedBuilder(
+      animation: _shake,
+      builder: (context, child) => Transform.translate(
+        offset: Offset(
+            math.sin(_shake.value * math.pi * 5) * 10 * (1 - _shake.value), 0),
+        child: child,
       ),
+      child: Semantics(
+        label: '보안문자 그림',
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(22),
+          child: SizedBox(
+            height: low ? 104 : 128,
+            width: double.infinity,
+            child: CustomPaint(
+                painter: CaptchaPainter(text: _answer, seed: _seed)),
+          ),
+        ),
+      ),
+    );
+    final entry = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (low) const SizedBox(height: 16),
+        Row(
+          children: [
+            Expanded(
+              child: Container(
+                height: 60,
+                alignment: Alignment.center,
+                padding: const EdgeInsets.symmetric(horizontal: 18),
+                decoration: ShapeDecoration(
+                  color: const Color(0x17FFFFFF),
+                  shape: RoundedSuperellipseBorder(
+                    borderRadius: BorderRadius.circular(20),
+                    side: BorderSide(
+                        color: _wrong
+                            ? colors.danger
+                            : const Color(0x1FFFFFFF),
+                        width: 1.4),
+                  ),
+                ),
+                child: TextField(
+                  controller: _input,
+                  focusNode: _focus,
+                  autofocus: true,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  keyboardAppearance: Brightness.dark,
+                  keyboardType: TextInputType.visiblePassword,
+                  textCapitalization: TextCapitalization.characters,
+                  textAlign: TextAlign.center,
+                  cursorColor: colors.accent,
+                  onChanged: _typed,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp('[a-zA-Z]')),
+                    LengthLimitingTextInputFormatter(CaptchaPad.length),
+                    _UpperCase(),
+                  ],
+                  style: AppText.digits(26,
+                          weight: 700, width: 110, color: colors.text)
+                      .copyWith(letterSpacing: 6),
+                  decoration: InputDecoration(
+                    isCollapsed: true,
+                    border: InputBorder.none,
+                    hintText: '여섯 글자',
+                    hintStyle:
+                        AppText.body.copyWith(color: colors.textFaint),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            GlassIconButton(AppIcons.refresh,
+                size: 58, label: '다른 문자로 바꾸기', onTap: _renew),
+          ],
+        ),
+        SizedBox(
+          height: 32,
+          child: Center(
+            child: Text(
+              _wrong ? '달라요. 새 문자를 적어 주세요.' : '',
+              style: AppText.caption.copyWith(color: colors.danger),
+            ),
+          ),
+        ),
+        ],
+      );
+    // 배치가 바뀌어도 입력 칸과 키보드를 그대로 둡니다.
+    final field = KeyedSubtree(key: _entry, child: entry);
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: low ? 720 : 420),
+      child: low
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 18,
+              children: [Expanded(child: picture), Expanded(child: field)],
+            )
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 14,
+              children: [picture, field],
+            ),
     );
   }
 }

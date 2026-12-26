@@ -27,6 +27,7 @@ class SitePicker extends StatefulWidget {
       showAppSheet<TimeSource>(
         context,
         full: true,
+        typing: true,
         builder: (_) => SitePicker(
             services: AppScope.of(context), clocksToo: clocksToo),
       );
