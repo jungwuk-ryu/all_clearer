@@ -31,6 +31,8 @@ class GoldenSheet extends StatelessWidget {
           final golden = session.golden;
           final profile = store.tapProfile;
           final ticket = session.ticket;
+          // 버튼이 켜져야 누를 수 있는 곳에서는 요청을 미리 보낼 수 없습니다.
+          final waits = ticket.style == OpenStyle.button;
           return SheetScaffold(
             title: '골든 타이밍',
             children: [
@@ -39,7 +41,11 @@ class GoldenSheet extends StatelessWidget {
                   height: 150,
                   width: double.infinity,
                   child: CustomPaint(
-                    painter: GoldenPainter(golden: golden, colors: colors),
+                    painter: GoldenPainter(
+                      golden: golden,
+                      colors: colors,
+                      moment: waits ? '누름' : '도착',
+                    ),
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -49,7 +55,7 @@ class GoldenSheet extends StatelessWidget {
                 Prose(
                   '박자에 맞춰 누르면 요청이 오픈 '
                   '${durationText(golden.expectedDelayUs)} 뒤쯤 서버에 닿아요. '
-                  '먼저 닿아서 헛수고할 확률은 '
+                  '${waits ? '켜지기 전에 눌러' : '먼저 닿아서'} 헛수고할 확률은 '
                   '${_percent(golden.earlyRisk)}예요.',
                   style: AppText.body.copyWith(color: colors.textDim),
                 ),
@@ -67,9 +73,20 @@ class GoldenSheet extends StatelessWidget {
                           style: AppText.label.copyWith(color: colors.accent)),
                       onTap: () => TimingScreen.open(context),
                     ),
-                    _value(colors, '서버까지 가는 시간', '그만큼 미리 보내요',
-                        -golden.travelUs),
-                    _value(colors, '안전 여유', '오픈보다 먼저 닿지 않게', golden.marginUs),
+                    _value(
+                      colors,
+                      '서버까지 가는 시간',
+                      waits ? '켜진 뒤에 출발해서 앞당길 수 없어요' : '그만큼 미리 보내요',
+                      waits
+                          ? durationText(golden.lagUs)
+                          : signedText(-golden.travelUs),
+                    ),
+                    _value(
+                      colors,
+                      '안전 여유',
+                      waits ? '버튼이 켜지기 전에 누르지 않게' : '오픈보다 먼저 닿지 않게',
+                      signedText(golden.marginUs),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 26),
@@ -131,11 +148,12 @@ class GoldenSheet extends StatelessWidget {
         },
       );
 
-  Widget _value(AppColors colors, String title, String subtitle, int us) =>
+  Widget _value(
+          AppColors colors, String title, String subtitle, String value) =>
       ListRow(
         title: title,
         subtitle: subtitle,
-        trailing: Text(signedText(us),
+        trailing: Text(value,
             style: AppText.digits(17,
                 weight: 620, width: 94, color: colors.text)),
       );
@@ -213,12 +231,19 @@ class StyleOption extends StatelessWidget {
   }
 }
 
-/// 요청이 서버에 닿는 시각의 분포를 오픈 순간과 견줍니다.
+/// 요청이 서버에 닿는(또는 버튼을 누르는) 시각의 분포를 오픈 순간과 견줍니다.
 class GoldenPainter extends CustomPainter {
-  const GoldenPainter({required this.golden, required this.colors});
+  const GoldenPainter({
+    required this.golden,
+    required this.colors,
+    required this.moment,
+  });
 
   final GoldenTiming golden;
   final AppColors colors;
+
+  /// 분포가 무엇의 시각인지.
+  final String moment;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -291,7 +316,7 @@ class GoldenPainter extends CustomPainter {
 
     final peak = x(arrival.toDouble());
     if ((peak - beat).abs() > 46) {
-      _label(canvas, '도착', Offset(peak, base + 14), colors.textDim, size);
+      _label(canvas, moment, Offset(peak, base + 14), colors.textDim, size);
     }
   }
 
@@ -310,5 +335,5 @@ class GoldenPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(GoldenPainter old) =>
-      old.golden != golden || old.colors != colors;
+      old.golden != golden || old.colors != colors || old.moment != moment;
 }

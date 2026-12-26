@@ -126,7 +126,8 @@ void main() {
     tester.widget<SeatPad>(find.byType(SeatPad)).onSecured(0, '2열 3번');
     await stage.run(const Duration(milliseconds: 900));
     await stage.shoot('73-rehearsal-result');
-    expect(find.textContaining('보안문자'), findsNothing);
+    expect(findWords('대기열 '), findsOneWidget);
+    expect(findWords('보안문자'), findsNothing);
     await stage.close();
   });
 }

@@ -126,6 +126,11 @@ class _Hinge extends FoldablePlatform {
   Stream<FoldableData> get events => const Stream.empty();
 }
 
+/// 이음표를 걷어내고 글을 찾습니다. 여러 줄이 될 수 있는 글에는 낱말마다 이음표가
+/// 들어 있어서 `find.text`로는 보이지 않습니다.
+Finder findWords(String words) => find.byWidgetPredicate(
+    (w) => w is Text && (w.data ?? '').replaceAll('\u2060', '').contains(words));
+
 /// 가짜 세상 위에 앱을 띄우고, 시간을 흘리고, 사진을 찍습니다.
 class Stage {
   Stage._(this.tester, this.world, this.device);

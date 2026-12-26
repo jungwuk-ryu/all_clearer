@@ -92,6 +92,7 @@ const sites = <Site>[
       color: 0xFF00C73C,
       aliases: ['멜론', '멜론 티켓', 'melon', 'melonticket'],
       hosts: ['tkglobal.melon.com'],
+      style: OpenStyle.button,
       featured: true),
   Site('YES24 티켓', 'ticket.yes24.com',
       category: _show,

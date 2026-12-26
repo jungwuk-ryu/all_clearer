@@ -204,7 +204,8 @@ class _LiveViewState extends State<LiveView>
                   : Motion.slow,
               opacity: phase == LivePhase.count ? 1 : 0,
               child: Prose(
-                '해가 선에 닿는 박자를 타다가\n빛이 켜지는 순간 누르세요',
+                '해가 선에 닿는 박자를 타다가\n'
+                '빛이 켜지는 순간 ${session.ticket.style.act}',
                 textAlign: TextAlign.center,
                 style: AppText.body.copyWith(color: colors.textDim),
               ),

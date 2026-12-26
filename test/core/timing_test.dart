@@ -154,7 +154,11 @@ void main() {
         final best = simulate(g, style, 0);
         expect(simulate(g, style, -22000), greaterThan(best), reason: '$style');
         expect(simulate(g, style, 22000), greaterThan(best), reason: '$style');
-        expect(best, closeTo(g.expectedDelayUs + g.earlyRisk * style.earlyPenaltyUs, 1500));
+        expect(
+            best,
+            closeTo(
+                g.expectedDelayUs - g.lagUs + g.earlyRisk * style.earlyPenaltyUs,
+                1500));
       }
     });
 
@@ -171,7 +175,28 @@ void main() {
       final far = golden(OpenStyle.reload, p: profile(), oneWay: 60000);
       expect(near.tapUs - far.tapUs, 55000);
       // 버튼이 켜져야 누를 수 있는 곳은 미리 누를 수 없습니다.
-      expect(golden(OpenStyle.button, p: profile(), oneWay: 60000).travelUs, 0);
+      final late = golden(OpenStyle.button, p: profile(), oneWay: 60000);
+      final soon = golden(OpenStyle.button, p: profile(), oneWay: 5000);
+      expect(late.travelUs, 0);
+      expect(late.tapUs, soon.tapUs);
+      expect(late.expectedDelayUs - soon.expectedDelayUs, 55000);
+    });
+
+    test('직접 옮기면 헛수고할 확률도 따라 바뀐다', () {
+      final risks = [
+        for (final nudge in [-60000, 0, 60000])
+          GoldenTiming.compute(
+            style: OpenStyle.reload,
+            oneWayUs: 15000,
+            jitterUs: 3000,
+            clockErrorUs: 5000,
+            profile: profile(),
+            nudgeUs: nudge,
+          ).earlyRisk,
+      ];
+      expect(risks[0], greaterThan(.5));
+      expect(risks[1], lessThan(.1));
+      expect(risks[2], lessThan(risks[1]));
     });
 
     test('손끝이 늦은 사람에게는 신호를 그만큼 먼저 준다', () {

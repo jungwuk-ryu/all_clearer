@@ -13,7 +13,7 @@ Ticket concertTicket(int atUs, {String id = 't1'}) => Ticket(
       title: '별빛밴드 겨울 콘서트',
       source: const SiteSource('ticket.melon.com'),
       opening: OnceOpening(atUs),
-      style: OpenStyle.reload,
+      style: OpenStyle.button,
       done: const {'로그인과 본인인증 끝내기', '결제 수단 미리 등록하기'},
     );
 

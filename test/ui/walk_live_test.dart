@@ -1,3 +1,5 @@
+import 'package:allclearer/app/core/time/time_source.dart';
+import 'package:allclearer/app/core/timing/golden_timing.dart';
 import 'package:allclearer/app/core/timing/opening.dart';
 import 'package:allclearer/app/ui/live/live_panel.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -30,6 +32,7 @@ void main() {
     await stage.tapLabel('닫기');
     await stage.runUntil(openAt - 6000000 + 330000);
     await stage.shoot('35-live-count-6');
+    expect(findWords('켜지는 순간 누르세요'), findsOneWidget);
     await stage.runUntil(openAt - 2000000 + 20000);
     await stage.shoot('36-live-count-2');
     await stage.runUntil(openAt + 160000);
@@ -47,10 +50,20 @@ void main() {
   testWidgets('놓친 티켓', (tester) async {
     late int openAt;
     final stage = await Stage.open(tester, Device.current, setUp: (w) {
-      w.store.saveTicket(concertTicket(w.nowUs + 21000000));
-      openAt = w.clock.us + 21000000;
+      w.store.saveTicket(concertTicket(w.nowUs + 41000000).copyWith(
+        source: const SiteSource('ticket.yes24.com'),
+        style: OpenStyle.reload,
+      ));
+      openAt = w.clock.us + 41000000;
     });
     await stage.openFirstTicket();
+    await stage.tapText('골든 타이밍');
+    await stage.shoot('32-golden-reload');
+    await stage.tapLabel('닫기');
+    // 새로고침해야 열리는 곳에서는 그렇게 알려 줍니다.
+    await stage.runUntil(openAt - 5000000);
+    await stage.shoot('35-live-count-reload');
+    expect(findWords('켜지는 순간 새로고침하세요'), findsOneWidget);
     await stage.runUntil(openAt + 5000000);
     await stage.tapText('놓쳤어요');
     await stage.run(const Duration(milliseconds: 1800));
