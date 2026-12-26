@@ -48,6 +48,9 @@ class ClockState extends ChangeNotifier {
   /// 시계입니다.
   ClockFix get clock => effective?.clock ?? _service.bestGuess();
 
+  /// 이 시계는 아직 재지 않아서 표준시로 대신하고 있는지.
+  bool get borrowsStandard => effective == null && _service._standard != null;
+
   /// 지금 이 시계가 가리키는 시각(epoch µs).
   int nowUs() => clock.timeAt(_service.clock.nowUs());
 

@@ -1,0 +1,86 @@
+import 'dart:math' as math;
+
+import 'package:allclearer/app/ui/live/live_geometry.dart';
+import 'package:allclearer/app/ui/live/result_panel.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../support/stage.dart';
+
+/// 창을 마음대로 줄이고 늘려도 자리가 겹치지 않아야 합니다.
+void main() {
+  void check(String name, Size size, EdgeInsets pad, {Rect? fold}) {
+    final g = LiveGeometry.of(size, pad, fold: fold);
+    final screen = Offset.zero & size;
+    final stage = g.stage;
+
+    for (final (label, box) in [
+      ('숫자', stage.digits),
+      ('세는 숫자', stage.counting),
+      ('GO', stage.opened),
+      ('시각', g.clock),
+      ('조작 영역', g.panel),
+    ]) {
+      expect(box.width, greaterThan(0), reason: '$name $label');
+      expect(box.height, greaterThan(0), reason: '$name $label');
+      expect(screen.contains(box.topLeft), isTrue, reason: '$name $label');
+      expect(box.right, lessThanOrEqualTo(size.width - pad.right),
+          reason: '$name $label');
+    }
+
+    expect(g.clock.bottom, lessThan(stage.lineY), reason: '$name 시각은 선 위');
+    expect(stage.digits.bottom, lessThanOrEqualTo(g.clock.top),
+        reason: '$name 숫자와 시각');
+    // 해가 가장 높이 튀어도 숫자를 가리지 않습니다.
+    expect(stage.counting.bottom,
+        lessThan(stage.lineY - stage.bounce - stage.sunRadius),
+        reason: '$name 해가 튈 자리');
+
+    if (g.side) {
+      expect(g.panel.bottom, lessThan(stage.lineY), reason: '$name 선 위에 선다');
+      expect(g.panel.left, greaterThan(stage.digits.right), reason: name);
+      expect(g.panel.top, greaterThan(g.header.top + 44),
+          reason: '$name 버튼 줄을 가리지 않는다');
+    } else {
+      expect(g.panel.top, greaterThan(stage.lineY), reason: '$name 선 아래');
+      expect(g.panel.bottom,
+          lessThanOrEqualTo(size.height - math.max(pad.bottom, 12)),
+          reason: name);
+      expect(g.panel.height, greaterThanOrEqualTo(180), reason: name);
+    }
+    if (fold != null && !g.side) {
+      expect(stage.lineY, closeTo(fold.top, 2), reason: '접힌 자리가 지평선');
+      expect(g.panel.top, greaterThan(fold.bottom));
+    }
+    if (fold != null && g.side) {
+      expect(stage.digits.right, lessThan(fold.left));
+      expect(g.panel.left, greaterThan(fold.right));
+    }
+  }
+
+  test('모든 기기에서 자리가 겹치지 않는다', () {
+    for (final d in Device.all) {
+      check(d.name, d.size, d.padding, fold: d.fold);
+    }
+  });
+
+  test('분할 화면처럼 어떤 크기의 창이어도 겹치지 않는다', () {
+    const pad = EdgeInsets.only(top: 24, bottom: 20);
+    for (var w = 320.0; w <= 1400; w += 40) {
+      for (var h = 360.0; h <= 1400; h += 40) {
+        // 세로로 아주 짧고 좁은 창은 운영체제가 만들어 주지 않습니다.
+        if (h < 560 && w < h * 1.05) continue;
+        check('$w×$h', Size(w, h), pad);
+      }
+    }
+  });
+
+  test('옆 조작 영역이 낮으면 결과 버튼을 나란히 놓아 다 보인다', () {
+    for (final d in Device.all) {
+      final g = LiveGeometry.of(d.size, d.padding, fold: d.fold);
+      final compact = g.panel.height < ResultPanel.height;
+      expect(g.panel.height, greaterThanOrEqualTo(compact ? 176 : 0),
+          reason: d.name);
+    }
+  });
+}

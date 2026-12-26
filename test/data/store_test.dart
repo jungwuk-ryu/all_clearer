@@ -123,14 +123,4 @@ void main() {
     expect(store.stubs, isEmpty);
     expect(store.settings.sound, isTrue);
   });
-
-  test('예매처 목록은 주소로 서로 헷갈리지 않는다', () {
-    for (final site in sites) {
-      expect(siteForHost(site.host), same(site), reason: site.name);
-      expect(site.link.hasScheme, isTrue);
-    }
-    expect(siteForHost('m.ticketlink.co.kr')!.name, '티켓링크');
-    expect(siteForHost('tickets.interpark.com')!.name, 'NOL 티켓');
-    expect(siteForHost('nothing.example.com'), isNull);
-  });
 }

@@ -140,16 +140,20 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
     _apply();
   }
 
+  /// 사용자가 일부러 열어 본 것인지.
+  bool get _deliberate => !embedded || _expanded;
+
   void _syncIfUseful() {
     final left = beatLeftUs(services.clock.nowUs());
-    if (embedded && left > 24 * _hourUs) return;
+    if (!_deliberate && left > 24 * _hourUs) return;
     // 마지막 순간에는 새로 재지 않습니다.
     if (left > 0 && left < 14000000) return;
     unawaited(state.sync());
   }
 
   void _keepAwake() {
-    final on = !embedded || beatLeftUs(services.clock.nowUs()).abs() < _hourUs;
+    final on =
+        _deliberate || beatLeftUs(services.clock.nowUs()).abs() < _hourUs;
     if (on == _awake) return;
     _awake = on;
     services.keepAwake(on);
@@ -241,6 +245,11 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
   set expanded(bool value) {
     if (_expanded == value) return;
     _expanded = value;
+    if (value && !rehearsal) {
+      services.telemetry.liveStarted(_ticket.source);
+      _syncIfUseful();
+    }
+    _keepAwake();
     _apply();
   }
 

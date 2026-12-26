@@ -8,17 +8,83 @@ import '../design/app_icons.dart';
 import '../design/tokens.dart';
 import '../widgets/buttons.dart';
 
+/// 보안문자 한 판. 키보드 위에 남는 자리에 맞춰 놓습니다.
+class CaptchaRound extends StatelessWidget {
+  const CaptchaRound({super.key, required this.onSolved, this.timed = false});
+
+  final ValueChanged<int> onSolved;
+
+  /// 걸린 시간을 위에 보여줄지.
+  final bool timed;
+
+  static const _picture = 128.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final low = CaptchaPad.isLow(context);
+    return LayoutBuilder(builder: (context, box) {
+      final timer = timed && !low ? 52.0 : 0.0;
+      // 그림을 뺀 나머지: 시계, 입력 칸, 틀렸을 때의 안내.
+      final rest = timer + CaptchaPad.entryHeight + 8;
+      // 작은 휴대폰에서는 입력 칸이 키보드에 가리지 않도록 그림을 낮춥니다.
+      final tight = box.maxHeight < rest + _picture + 40;
+      return SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+            20, low || tight ? 6 : 24, 20, low || tight ? 0 : 24),
+        child: Center(
+          child: Column(
+            children: [
+              if (timer > 0)
+                SizedBox(
+                  height: timer,
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: ElapsedText(
+                      style: AppText.digits(34,
+                          weight: 640,
+                          width: 100,
+                          height: 1.1,
+                          color: AppColors.dark.text),
+                    ),
+                  ),
+                ),
+              CaptchaPad(
+                onSolved: onSolved,
+                pictureHeight: low
+                    ? 104
+                    : (box.maxHeight - rest).clamp(84.0, _picture),
+              ),
+            ],
+          ),
+        ),
+      );
+    });
+  }
+}
+
 /// 보안문자 한 문제.
 ///
 /// 여섯 글자를 다 적으면 확인 버튼을 누르지 않아도 바로 채점합니다.
 class CaptchaPad extends StatefulWidget {
-  const CaptchaPad({super.key, required this.onSolved, this.random});
+  const CaptchaPad({
+    super.key,
+    required this.onSolved,
+    required this.pictureHeight,
+    this.random,
+  });
 
   /// 걸린 시간(µs).
   final ValueChanged<int> onSolved;
+  final double pictureHeight;
   final math.Random? random;
 
   static const length = 6;
+
+  /// 그림 아래에 필요한 높이.
+  static const entryHeight = _gap + _field + _notice;
+  static const _gap = 14.0;
+  static const _field = 60.0;
+  static const _notice = 32.0;
 
   /// 가로로 든 휴대폰처럼 키보드 위에 남는 높이가 아주 낮은지. 이때는 그림과 입력
   /// 칸을 나란히 놓습니다.
@@ -101,7 +167,7 @@ class _CaptchaPadState extends State<CaptchaPad>
         child: ClipRRect(
           borderRadius: BorderRadius.circular(22),
           child: SizedBox(
-            height: low ? 104 : 128,
+            height: widget.pictureHeight,
             width: double.infinity,
             child: CustomPaint(
                 painter: CaptchaPainter(text: _answer, seed: _seed)),
@@ -117,7 +183,7 @@ class _CaptchaPadState extends State<CaptchaPad>
           children: [
             Expanded(
               child: Container(
-                height: 60,
+                height: CaptchaPad._field,
                 alignment: Alignment.center,
                 padding: const EdgeInsets.symmetric(horizontal: 18),
                 decoration: ShapeDecoration(
@@ -167,7 +233,7 @@ class _CaptchaPadState extends State<CaptchaPad>
           ],
         ),
         SizedBox(
-          height: 32,
+          height: CaptchaPad._notice,
           child: Center(
             child: Text(
               _wrong ? '달라요. 새 문자를 적어 주세요.' : '',
@@ -189,7 +255,7 @@ class _CaptchaPadState extends State<CaptchaPad>
             )
           : Column(
               mainAxisSize: MainAxisSize.min,
-              spacing: 14,
+              spacing: CaptchaPad._gap,
               children: [picture, field],
             ),
     );
@@ -242,6 +308,7 @@ class CaptchaPainter extends CustomPainter {
     }
     scribble(const Color(0x594A5CA8), 2);
 
+    final scale = (size.height / 116).clamp(.6, 1.0);
     final slot = (size.width - 40) / text.length;
     for (var i = 0; i < text.length; i++) {
       final hue = between(200, 300);
@@ -249,7 +316,7 @@ class CaptchaPainter extends CustomPainter {
         text: TextSpan(
           text: text[i],
           style: AppText.digits(
-            between(50, 62),
+            between(50, 62) * scale,
             weight: between(420, 900),
             width: between(70, 140),
             height: 1,
@@ -258,8 +325,8 @@ class CaptchaPainter extends CustomPainter {
         ),
         textDirection: TextDirection.ltr,
       )..layout();
-      final center =
-          Offset(20 + slot * (i + .5) + between(-4, 4), size.height / 2 + between(-14, 14));
+      final center = Offset(20 + slot * (i + .5) + between(-4, 4),
+              size.height / 2 + between(-14, 14) * scale);
       canvas
         ..save()
         ..translate(center.dx, center.dy)

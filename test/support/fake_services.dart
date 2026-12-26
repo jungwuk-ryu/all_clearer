@@ -190,13 +190,21 @@ class FakeBackend implements SyncBackend {
   }
 }
 
+class _Awake {
+  bool on = false;
+}
+
 /// 화면을 띄우는 데 필요한 모든 것을 갖춘 가짜 앱.
 class FakeWorld {
-  FakeWorld._(this.clock, this.backend, this.services);
+  FakeWorld._(this.clock, this.backend, this.services, this._awake);
 
   final ManualClock clock;
   final FakeBackend backend;
   final AppServices services;
+
+  /// 화면을 켜 두라고 했는지.
+  bool get awake => _awake.on;
+  final _Awake _awake;
 
   FakePip get pip => services.pip as FakePip;
   FakeSound get sound => services.cues.sound as FakeSound;
@@ -220,6 +228,7 @@ class FakeWorld {
     store.settings = settings;
     final clocks = ClockService(backend: backend, clock: clock);
     await clocks.standard();
+    final awake = _Awake();
     return FakeWorld._(
       clock,
       backend,
@@ -236,8 +245,9 @@ class FakeWorld {
         reminders: FakeReminders(),
         telemetry: FakeTelemetry(),
         ads: FakeAds(),
-        keepAwake: (_) {},
+        keepAwake: (on) => awake.on = on,
       ),
+      awake,
     );
   }
 }

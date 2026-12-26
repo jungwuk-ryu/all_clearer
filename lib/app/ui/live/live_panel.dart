@@ -214,11 +214,14 @@ class Gauge extends StatelessWidget {
                 _Dot(color: color, busy: busy),
                 const SizedBox(width: 6),
                 Expanded(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppText.tiny.copyWith(color: colors.textDim),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      style: AppText.tiny.copyWith(color: colors.textDim),
+                    ),
                   ),
                 ),
               ],
@@ -303,19 +306,24 @@ class SyncGauge extends StatelessWidget {
             final error = state.progress?.errorUs;
             value = error == null ? '···' : errorText(error);
             label = '시계 맞추는 중';
+          } else if (state.borrowsStandard) {
+            value = errorText(session.clock.errorAt(now));
+            label = '표준시 기준';
           } else if (result == null ||
               result.verdict == ClockVerdict.deviceOnly) {
             value = '—';
             label = '기기 시계';
           } else {
             value = errorText(session.clock.errorAt(now));
-            label = verdictText(result, state.basis);
+            label = verdictText(result, state.basis, brief: true);
           }
           return Gauge(
             value: value,
             label: label,
             busy: state.isMeasuring,
-            color: verdictColor(result, colors, measuring: state.isMeasuring),
+            color: state.borrowsStandard && !state.isMeasuring
+                ? colors.ready
+                : verdictColor(result, colors, measuring: state.isMeasuring),
             onTap: () => showAppSheet<void>(context,
                 builder: (_) => SyncSheet(
                     services: session.services,

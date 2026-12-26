@@ -34,8 +34,9 @@ String openingText(Opening opening, {required int nowUs}) => switch (opening) {
       final RepeatOpening r => r.label,
     };
 
-/// 시계의 상태를 한마디로.
-String verdictText(SyncResult result, ClockBasis basis) {
+/// 시계의 상태를 한마디로. [brief]면 시계 칸처럼 무엇의 이야기인지 뻔한 자리에 맞게
+/// 줄입니다.
+String verdictText(SyncResult result, ClockBasis basis, {bool brief = false}) {
   if (basis == ClockBasis.server && result.serverClock != null) {
     return '서버로 고정';
   }
@@ -47,7 +48,8 @@ String verdictText(SyncResult result, ClockBasis basis) {
     ClockVerdict.matched => '표준시와 일치',
     ClockVerdict.lagging || ClockVerdict.unstable => '표준시 기준',
     ClockVerdict.skewed =>
-      '서버가 ${durationText(ahead)} ${ahead > 0 ? '빨라요' : '느려요'}',
+      '${brief ? '' : '서버가 '}${durationText(ahead)} '
+          '${ahead > 0 ? '빨라요' : '느려요'}',
     ClockVerdict.unverified => '서버 시각 기준',
     ClockVerdict.standardOnly =>
       result.source is StandardSource ? '한국 표준시' : '표준시 기준',

@@ -167,15 +167,8 @@ class _RehearsalScreenState extends State<RehearsalScreen>
         sky: const StageSign(),
         child: switch (_part) {
           _Part.queue => _QueueView(queue: _queue),
-          _Part.captcha => SingleChildScrollView(
-              padding: CaptchaPad.isLow(context)
-                  ? const EdgeInsets.fromLTRB(20, 6, 20, 6)
-                  : const EdgeInsets.fromLTRB(20, 32, 20, 24),
-              child: Center(
-                child: CaptchaPad(
-                    onSolved: (_) => _next(_Part.captcha, _Part.seat)),
-              ),
-            ),
+          _Part.captcha => CaptchaRound(
+              onSolved: (_) => _next(_Part.captcha, _Part.seat)),
           _Part.seat => SeatPad(onSecured: (_, seat) {
               _seat = seat;
               _next(_Part.seat, _Part.done);

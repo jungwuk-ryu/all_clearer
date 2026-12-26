@@ -51,6 +51,9 @@ class LiveGeometry {
   /// 조작 영역에 꼭 필요한 높이.
   static const panelHeight = 232.0;
 
+  /// 옆에 놓은 조작 영역은 숫자와 함께 지평선 위에 섭니다. 선과는 이만큼 떨어집니다.
+  static const _aboveLine = 22.0;
+
   static LiveGeometry of(Size size, EdgeInsets pad, {Rect? fold}) {
     final top = pad.top + 8;
     final bottom = size.height - math.max(pad.bottom, 12) - 8;
@@ -70,10 +73,12 @@ class LiveGeometry {
       );
     }
     if (fold != null && fold.height > fold.width) {
+      final lineY = size.height * .68;
       return _build(
         stageBox: Rect.fromLTRB(left, top, fold.left - 12, bottom),
-        lineY: size.height * .68,
-        panel: Rect.fromLTRB(fold.right + 20, top + _barHeight, right, bottom),
+        lineY: lineY,
+        panel: Rect.fromLTRB(
+            fold.right + 20, top + _barHeight, right, lineY - _aboveLine),
         side: true,
         headerRight: right,
       );
@@ -82,10 +87,12 @@ class LiveGeometry {
         (size.width >= 680 || size.height < 560);
     if (beside) {
       final width = (size.width * .36).clamp(264.0, 360.0);
+      final lineY = size.height * (size.height < 560 ? .78 : .70);
       return _build(
         stageBox: Rect.fromLTRB(left, top, right - width - 24, bottom),
-        lineY: size.height * (size.height < 560 ? .76 : .70),
-        panel: Rect.fromLTRB(right - width, top + _barHeight, right, bottom),
+        lineY: lineY,
+        panel: Rect.fromLTRB(right - width, top + _barHeight, right,
+            lineY - (size.height < 560 ? 14 : _aboveLine)),
         side: true,
         headerRight: right,
         // 마지막 10초에는 조작 영역이 사라지므로 숫자가 화면 한가운데로 옵니다.

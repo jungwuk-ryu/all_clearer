@@ -42,9 +42,15 @@ void main() {
     await stage.tapText('보안문자');
     await stage.shoot('63-captcha-intro');
     await stage.tapText('시작하기');
-    await stage.keyboard(stage.device.size.height < 480 ? 200 : 300);
+    final keyboard = stage.device.size.height < 480 ? 200.0 : 300.0;
+    await stage.keyboard(keyboard);
     for (var i = 0; i < 5; i++) {
-      if (i == 1) await stage.shoot('64-captcha');
+      if (i == 1) {
+        await stage.shoot('64-captcha');
+        expect(tester.getRect(find.byType(EditableText)).bottom,
+            lessThan(stage.device.size.height - keyboard - 12),
+            reason: '입력 칸이 키보드에 가리면 안 됩니다');
+      }
       final painter = tester
           .widgetList<CustomPaint>(find.byType(CustomPaint))
           .map((w) => w.painter)

@@ -180,12 +180,14 @@ class _LiveViewState extends State<LiveView>
             curve: Motion.ease,
             offset: Offset(0, quiet ? .08 : 0),
             child: Align(
-              alignment: g.side ? Alignment.center : Alignment.topCenter,
+              alignment: g.side ? Alignment.bottomCenter : Alignment.topCenter,
               child: SingleChildScrollView(
                 child: AnimatedSwitcher(
                   duration: Motion.normal,
                   child: asking
-                      ? ResultPanel(session: session)
+                      ? ResultPanel(
+                          session: session,
+                          compact: g.panel.height < ResultPanel.height)
                       : LivePanel(session: session),
                 ),
               ),
