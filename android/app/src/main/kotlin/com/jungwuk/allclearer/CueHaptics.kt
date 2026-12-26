@@ -38,6 +38,9 @@ class CueHaptics(context: Context) {
     fun schedule(nowUs: Long, sharedClock: Boolean, atUs: List<Long>, kinds: List<Int>) {
         cancel()
         if (vibrator == null) return
+        // 진동 효과를 처음 만들 때는 시스템에 물어보느라 몇 밀리초가 걸립니다. 첫 박자가
+        // 그만큼 밀리지 않게 미리 만들어 둡니다.
+        handler.post { effects.size }
         // 앱의 단조 시계는 elapsedRealtimeNanos와 같은 시계라서, 채널을 건너오는 데
         // 걸린 시간까지 정확히 뺄 수 있습니다.
         val reference = if (sharedClock) SystemClock.elapsedRealtimeNanos() / 1000 else nowUs

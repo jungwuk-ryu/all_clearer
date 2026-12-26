@@ -1,6 +1,9 @@
 package com.jungwuk.allclearer
 
 import android.content.res.Configuration
+import android.os.Build
+import android.os.Bundle
+import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -10,6 +13,19 @@ class MainActivity : FlutterActivity() {
     private var haptics: CueHaptics? = null
     private var speech: Speech? = null
     private val pip = PipController(this)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // 안드로이드 15부터는 카메라 구멍 옆까지 저절로 그립니다. 그 전의 기기에서도
+        // 맞춰 주지 않으면 가로로 눕혔을 때 한쪽이 검게 빕니다.
+        if (Build.VERSION.SDK_INT in Build.VERSION_CODES.P..Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            window.attributes =
+                window.attributes.apply {
+                    layoutInDisplayCutoutMode =
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
