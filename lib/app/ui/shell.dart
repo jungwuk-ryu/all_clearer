@@ -200,6 +200,8 @@ class TabCapsule extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
+    // 유리 위의 글자는 뒤에 무엇이 비치든 읽혀야 하므로 흐린 색을 쓰지 않습니다.
+    final idle = colors.text.withValues(alpha: .84);
     final horizontal = axis == Axis.horizontal;
     final w = horizontal ? _width : 62.0;
     final h = horizontal ? _height : 62.0;
@@ -246,7 +248,7 @@ class TabCapsule extends StatelessWidget {
                           Icon(
                             i == index ? item.active : item.icon,
                             size: 23,
-                            color: i == index ? colors.text : colors.textDim,
+                            color: i == index ? colors.text : idle,
                           ),
                           const SizedBox(height: 3),
                           Text(
@@ -255,8 +257,7 @@ class TabCapsule extends StatelessWidget {
                             textScaler: TextScaler.noScaling,
                             style: AppText.tiny.copyWith(
                               fontSize: 10.5,
-                              color:
-                                  i == index ? colors.text : colors.textDim,
+                              color: i == index ? colors.text : idle,
                             ),
                           ),
                         ],

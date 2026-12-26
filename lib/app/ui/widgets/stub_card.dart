@@ -141,7 +141,7 @@ class StubCard extends StatelessWidget {
                         textScaler: TextScaler.noScaling,
                         style: AppText.caption.copyWith(
                           fontSize: unit * (compact ? 6.2 : 4.9),
-                          color: const Color(0xFF71778B),
+                          color: const Color(0xFF878DA2),
                         ),
                       ),
                     ],

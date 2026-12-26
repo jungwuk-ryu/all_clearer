@@ -61,8 +61,16 @@ void main() {
   color.b = look(frag + shift * (1.0 + fringe)).b;
 
   // 유리를 지나며 색이 조금 진해집니다.
-  float gray = dot(color, vec3(0.299, 0.587, 0.114));
+  const vec3 luma = vec3(0.299, 0.587, 0.114);
+  float gray = dot(color, luma);
   color = mix(vec3(gray), color, 1.22);
+
+  // 위에 얹은 글자가 언제나 읽히도록 밝기를 한쪽으로 모읍니다. 밝은 유리는 어두운
+  // 풍경을 들어 올리고 어두운 유리는 밝은 풍경을 가라앉히되, 색은 남깁니다.
+  gray = dot(color, luma);
+  vec3 lifted = color + max(0.0, 0.72 - gray) * 0.88;
+  vec3 sunk = color * min(1.0, 0.34 / max(gray, 0.001));
+  color = mix(sunk, lifted, step(0.5, dot(uTint.rgb, luma)));
   color = mix(color, uTint.rgb, uTint.a);
 
   // 왼쪽 위에서 비치는 빛과 그 반대편에 맺히는 빛.

@@ -117,7 +117,7 @@ class _Notice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const dim = Color(0xFF8E95AB);
+    const dim = Color(0xFF6B728B);
     TextStyle style(double size, Color color, [double weight = 520]) =>
         AppText.body.copyWith(
             fontSize: size,
