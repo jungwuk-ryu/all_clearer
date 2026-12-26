@@ -151,8 +151,8 @@ class FakeBackend implements SyncBackend {
         clock: ClockFix(
             offsetUs: offsetUs, errorUs: 2600, measuredAtUs: clock.nowUs()),
         via: StandardVia.ntp,
-        servers: 5,
-        agreed: 5,
+        servers: 4,
+        agreed: 4,
       );
 
   @override
@@ -226,7 +226,12 @@ class FakeWorld {
     final backend = FakeBackend(clock, at - clock.us);
     final store = await AppStore.open();
     store.settings = settings;
-    final clocks = ClockService(backend: backend, clock: clock);
+    final clocks = ClockService(
+      backend: backend,
+      clock: clock,
+      // 기기 시계는 표준시보다 조금 늦습니다.
+      wallUs: () => clock.us + backend.offsetUs - 128000,
+    );
     await clocks.standard();
     final awake = _Awake();
     return FakeWorld._(

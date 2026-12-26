@@ -73,12 +73,20 @@ class ClockState extends ChangeNotifier {
 /// 같은 사이트를 여러 화면에서 보더라도 측정은 한 번만 하고, 측정 중에 다시
 /// 요청하면 진행 중인 측정을 함께 기다립니다.
 class ClockService {
-  ClockService({SyncBackend? backend, MonotonicClock? clock})
-      : _backend = backend ?? SyncBackend(),
+  ClockService({
+    SyncBackend? backend,
+    MonotonicClock? clock,
+    this._wallUs = _deviceWallUs,
+  })  : _backend = backend ?? SyncBackend(),
         clock = clock ?? MonotonicClock.instance;
 
   final SyncBackend _backend;
   final MonotonicClock clock;
+
+  /// 기기 설정에 보이는 시각(epoch µs).
+  final int Function() _wallUs;
+
+  static int _deviceWallUs() => DateTime.now().microsecondsSinceEpoch;
 
   final Map<String, ClockState> _states = {};
   final Map<String, Future<SyncResult>> _running = {};
@@ -98,9 +106,8 @@ class ClockService {
   /// 기기의 벽시계를 단조 시계 위에 옮긴 것. 오차는 알 수 없습니다.
   ClockFix deviceClock() {
     final before = clock.nowUs();
-    final wall = DateTime.now().microsecondsSinceEpoch;
     return ClockFix(
-      offsetUs: wall - before,
+      offsetUs: _wallUs() - before,
       errorUs: 500000,
       measuredAtUs: before,
     );

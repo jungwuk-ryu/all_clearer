@@ -129,14 +129,15 @@ class _SyncSheetState extends State<SyncSheet> {
               Prose(
                 state.isMeasuring
                     ? '서버 시계의 초가 바뀌는 순간을 찾고 있어요.'
-                    : verdictHeadline(result, widget.source),
+                    : verdictHeadline(result, widget.source,
+                        borrowed: state.borrowsStandard),
                 style: AppText.heading.copyWith(color: colors.text),
               ),
               const SizedBox(height: 4),
               Prose(
                 state.isMeasuring
                     ? '요청을 보낼 때마다 오차가 줄어들어요. 몇 초면 끝나요.'
-                    : verdictDetail(result),
+                    : verdictDetail(result, borrowed: state.borrowsStandard),
                 style: AppText.body.copyWith(color: colors.textDim),
               ),
               if (!state.isMeasuring && result != null) ...[
@@ -165,8 +166,12 @@ class _SyncSheetState extends State<SyncSheet> {
       );
 }
 
-String verdictHeadline(SyncResult? result, TimeSource source) {
-  if (result == null) return '아직 맞추지 않았어요.';
+/// [borrowed]는 아직 재지 않아서 표준시로 대신하고 있는지입니다.
+String verdictHeadline(SyncResult? result, TimeSource source,
+    {bool borrowed = false}) {
+  if (result == null) {
+    return borrowed ? '지금은 한국 표준시로 세고 있어요.' : '아직 맞추지 않았어요.';
+  }
   final name = nameOfSource(source);
   final ahead = result.serverAheadUs ?? 0;
   return switch (result.verdict) {
@@ -185,8 +190,12 @@ String verdictHeadline(SyncResult? result, TimeSource source) {
   };
 }
 
-String verdictDetail(SyncResult? result) {
-  if (result == null) return '아래 버튼을 눌러 맞춰 주세요.';
+String verdictDetail(SyncResult? result, {bool borrowed = false}) {
+  if (result == null) {
+    return borrowed
+        ? '아래 버튼을 누르면 이 서버의 시계도 재서 견주어 봐요.'
+        : '아래 버튼을 눌러 맞춰 주세요.';
+  }
   final requests = result.site?.requests ?? 0;
   return switch (result.verdict) {
     ClockVerdict.matched =>
