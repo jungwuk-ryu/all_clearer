@@ -39,6 +39,20 @@ void main() {
       expect(OnceOpening(at).nextUs(at + 1), isNull);
     });
 
+    test('막 열린 것은 한동안 지나간 것으로 치지 않는다', () {
+      final at = kst(2026, 12, 26, 22).epochUs;
+      const minute = 60000000;
+      expect(OnceOpening(at).currentUs(at + 9 * minute), at);
+      expect(OnceOpening(at).currentUs(at + 11 * minute), isNull);
+      // 되풀이되는 시계는 "GO"만 보여주고 다음 차례를 셉니다.
+      for (final unit in RepeatUnit.values) {
+        final opening = RepeatOpening(unit);
+        expect(opening.currentUs(at + 3000000), unit == RepeatUnit.day ? kst(2026, 12, 27).epochUs : at);
+        expect(opening.currentUs(at + minute ~/ 2),
+            opening.nextUs(at + minute ~/ 2));
+      }
+    });
+
     test('저장했다가 되살린다', () {
       for (final o in [
         OnceOpening(now),

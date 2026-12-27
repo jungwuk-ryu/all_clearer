@@ -80,8 +80,7 @@ class _HeroTicketState extends State<HeroTicket> {
         colors: colors,
         child: TicketStage(
           clock: () => _state.clock,
-          openUs: (now) =>
-              ticket.opening.nextUs(now - 600000000) ?? now,
+          openUs: (now) => ticket.opening.currentUs(now) ?? now,
           header: Row(
             children: [
               SiteMark(ticket.source, size: 26),

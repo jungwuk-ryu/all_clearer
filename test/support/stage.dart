@@ -5,6 +5,7 @@ import 'package:allclearer/app/app.dart';
 import 'package:allclearer/app/ui/design/shaders.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:foldable/foldable.dart';
@@ -207,6 +208,33 @@ class Stage {
     await tester.pumpWidget(stage.frame(AllClearApp(services: fake.services)));
     await stage.run(const Duration(milliseconds: 900));
     return stage;
+  }
+
+  /// 켜 둔 채로 오래 지납니다. 화면은 다시 그리지 않고 타이머만 흘려보냅니다.
+  Future<void> wait(Duration duration) async {
+    world.clock.advance(duration);
+    await tester.pump(duration);
+    await run(const Duration(milliseconds: 400));
+  }
+
+  /// 클립보드에 글을 담아 둡니다.
+  void copy(String text) =>
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async => switch (call.method) {
+          'Clipboard.getData' => {'text': text},
+          'Clipboard.hasStrings' => {'value': true},
+          _ => null,
+        },
+      );
+
+  /// 창의 크기를 바꿉니다. 돌리거나, 접거나, 나누거나, 작은 창이 될 때처럼요.
+  Future<void> resize(Size size, {EdgeInsets padding = EdgeInsets.zero}) async {
+    tester.view
+      ..physicalSize = size * _ratio
+      ..padding = _padding(padding)
+      ..viewPadding = _padding(padding);
+    await run(const Duration(milliseconds: 400));
   }
 
   static FakeViewPadding _padding(EdgeInsets e) => FakeViewPadding(

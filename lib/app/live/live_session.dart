@@ -83,9 +83,6 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
   static const _hourUs = 3600000000;
   static const _openForUs = 2600000;
 
-  /// 되풀이되는 시계는 이만큼 뒤에 다음 차례로 넘어갑니다.
-  static const _repeatAfterUs = 7000000;
-
   /// 오픈 몇 초 전에 시계를 다시 맞출지.
   static const _resyncMarks = [600, 300, 120, 45];
 
@@ -115,13 +112,25 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
 
   LivePhase get phase => phaseAt(services.clock.nowUs());
 
+  /// 이 카운트다운을 보여주는 화면의 수.
+  ///
+  /// 목록 옆 칸에 있던 것을 크게 키우면 둘이 됩니다. 그 상태로 창이 좁아지면(작은 창,
+  /// 화면 분할, 접기, 돌리기) 칸이 먼저 사라지므로, 마지막 화면이 놓을 때 끝냅니다.
+  int _screens = 0;
+
+  void hold() => _screens++;
+
+  void release() {
+    if (--_screens == 0) dispose();
+  }
+
   void start() {
     if (_started) return;
     _started = true;
     _aim();
     state.addListener(_changed);
     services.store.addListener(_settingsChanged);
-    services.spotlight.take(this);
+    services.spotlight.take(this, behind: embedded);
     _lifecycle = AppLifecycleListener(onResume: _resumed);
     _timer = Timer.periodic(_tickEvery, (_) => _tick());
     _keepAwake();
@@ -156,8 +165,11 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
   }
 
   void _keepAwake() {
-    final on =
-        _deliberate || beatLeftUs(services.clock.nowUs()).abs() < _hourUs;
+    // 매시나 매분 열리는 시계는 늘 곧 열립니다. 목록 옆에 저절로 펼쳐진 채로 화면을
+    // 밤새 켜 두지 않습니다.
+    final on = _deliberate ||
+        _ticket.opening.remindable &&
+            beatLeftUs(services.clock.nowUs()).abs() < _hourUs;
     if (on == _awake) return;
     _awake = on;
     services.keepAwake(on);
@@ -251,7 +263,7 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
   bool _expanded = false;
   bool get expanded => _expanded;
   set expanded(bool value) {
-    if (_expanded == value) return;
+    if (_disposed || _expanded == value) return;
     _expanded = value;
     if (value && !rehearsal) {
       services.telemetry.liveStarted(_ticket.source);
@@ -286,7 +298,7 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
     // 바뀔 때마다 알려 주지만, 기기 시계는 직접 살펴야 합니다.
     if ((clock.offsetUs - _armedOffsetUs).abs() > 3000) _apply();
     final repeats = _ticket.opening.repeats && !rehearsal;
-    if (repeats && left < -_repeatAfterUs) {
+    if (repeats && left < -_ticket.opening.graceUs) {
       _retarget();
       _apply();
       notifyListeners();

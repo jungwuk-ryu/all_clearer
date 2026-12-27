@@ -26,7 +26,6 @@ Future<void> finishTicket(
   Ticket ticket, {
   required int openedAtUs,
   required StubResult result,
-  bool replace = false,
 }) async {
   final services = AppScope.of(context);
   final stub = Stub(
@@ -45,10 +44,12 @@ Future<void> finishTicket(
   final route = SceneRoute<void>(
       builder: (_) => ResultScene(stub: stub, ticket: ticket));
   final navigator = Navigator.of(context, rootNavigator: true);
-  if (replace) {
-    await navigator.pushReplacement(route);
-  } else {
+  // 카운트다운 화면에서 답했으면 결과가 그 자리를 대신합니다. 목록이나 그 옆 칸에서
+  // 답했으면 위에 올립니다. 목록까지 바꿔 버리면 돌아갈 곳이 없습니다.
+  if (ModalRoute.of(context)?.isFirst ?? true) {
     await navigator.push(route);
+  } else {
+    await navigator.pushReplacement(route);
   }
 }
 

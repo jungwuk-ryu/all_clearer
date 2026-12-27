@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -5,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/time/time_source.dart';
 import '../../core/timing/countdown_text.dart';
 import '../../core/timing/golden_timing.dart';
+import '../../core/timing/kst.dart';
 import '../../core/timing/opening.dart';
 import '../../data/sites.dart';
 import '../../data/ticket.dart';
@@ -53,6 +57,43 @@ class _HomeViewState extends State<HomeView> {
   String? _selected;
 
   late final AppServices _services = AppScope.of(context);
+  late final _standard = _services.clocks.stateOf(const StandardSource());
+  late final _changes = Listenable.merge([_services.store, _standard]);
+
+  late final AppLifecycleListener _lifecycle;
+  Timer? _turn;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _refresh);
+  }
+
+  @override
+  void dispose() {
+    _turn?.cancel();
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  void _refresh() {
+    if (mounted) setState(() {});
+  }
+
+  /// 켜 둔 채로 자정이 지나면 "내일"이 "오늘"이 되고, 열린 지 10분이 지나면 결과를
+  /// 묻습니다. 그 순간에 맞춰 다시 그립니다.
+  void _awaitTurn(int nowUs) {
+    final today = instantOf(nowUs).inKst;
+    var next = kst(today.year, today.month, today.day + 1).epochUs;
+    for (final ticket in _services.store.tickets) {
+      if (ticket.opening case final OnceOpening o) {
+        final asks = o.atUs + o.graceUs + 1;
+        if (asks > nowUs) next = math.min(next, asks);
+      }
+    }
+    _turn?.cancel();
+    _turn = Timer(Duration(microseconds: next - nowUs + 1000), _refresh);
+  }
 
   void _open(Ticket ticket) {
     if (AppLayout.of(context).twoPane && ticket.id != 'quick') {
@@ -69,10 +110,11 @@ class _HomeViewState extends State<HomeView> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: _services.store,
+        listenable: _changes,
         builder: (context, _) {
           final layout = AppLayout.of(context);
           final now = _services.nowUs();
+          _awaitTurn(now);
           final groups = TicketGroups.of(_services.store.tickets, nowUs: now);
           final shown =
               groups.all.where((t) => t.id == _selected).firstOrNull ??
@@ -213,16 +255,11 @@ class TicketGroups {
 
   List<Ticket> get all => [...upcoming, ...waiting];
 
-  /// 막 열린 티켓은 아직 싸우는 중이므로 10분 동안은 묻지 않습니다.
-  static const _graceUs = 600000000;
-
   static TicketGroups of(List<Ticket> tickets, {required int nowUs}) {
     final upcoming = <(int, Ticket)>[];
     final waiting = <Ticket>[];
     for (final ticket in tickets) {
-      final next = ticket.opening.repeats
-          ? ticket.opening.nextUs(nowUs)
-          : ticket.opening.nextUs(nowUs - _graceUs);
+      final next = ticket.opening.currentUs(nowUs);
       if (next == null) {
         waiting.add(ticket);
       } else {
@@ -376,6 +413,12 @@ class _LivePaneState extends State<LivePane> {
       LiveSession(AppScope.of(context), widget.ticket, embedded: true);
 
   @override
+  void initState() {
+    super.initState();
+    _session.hold();
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _session.start();
@@ -383,7 +426,7 @@ class _LivePaneState extends State<LivePane> {
 
   @override
   void dispose() {
-    _session.dispose();
+    _session.release();
     super.dispose();
   }
 
@@ -395,10 +438,10 @@ class _LivePaneState extends State<LivePane> {
 }
 
 /// 길게 눌렀을 때.
-Future<void> showTicketMenu(BuildContext context, Ticket ticket) {
-  final services = AppScope.of(context);
+Future<void> showTicketMenu(BuildContext page, Ticket ticket) {
+  final services = AppScope.of(page);
   return showAppSheet<void>(
-    context,
+    page,
     builder: (context) {
       final colors = AppColors.of(context);
       final navigator = Navigator.of(context);
@@ -418,9 +461,11 @@ Future<void> showTicketMenu(BuildContext context, Ticket ticket) {
                 leading:
                     Icon(AppIcons.pencil, size: 20, color: colors.textDim),
                 title: '고치기',
-                onTap: () async {
-                  await TicketEditor.open(context, ticket: ticket);
-                  if (navigator.canPop()) navigator.pop();
+                // 메뉴를 먼저 닫습니다. 고치는 동안 알림을 눌러 카운트다운이 열리면,
+                // 나중에 닫으려다 엉뚱한 화면을 닫게 됩니다.
+                onTap: () {
+                  navigator.pop();
+                  unawaited(TicketEditor.open(page, ticket: ticket));
                 },
               ),
               ListRow(

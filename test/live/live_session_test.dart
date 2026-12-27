@@ -79,6 +79,16 @@ void main() {
       expect(world.awake, isFalse);
     });
 
+    test('매시 열리는 시계 때문에 화면을 밤새 켜 두지 않는다', () async {
+      final session = open(
+          concertTicket(tonight).copyWith(opening: RepeatOpening.onTheHour),
+          embedded: true);
+      await run(const Duration(seconds: 1));
+      expect(world.awake, isFalse);
+      session.expanded = true;
+      expect(world.awake, isTrue);
+    });
+
     test('오늘 열리는 티켓은 미리 맞춰 둔다', () async {
       open(concertTicket(tonight), embedded: true);
       await run(const Duration(seconds: 1));

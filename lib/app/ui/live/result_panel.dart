@@ -26,7 +26,7 @@ class ResultPanel extends StatelessWidget {
 
   void _finish(BuildContext context, StubResult result) =>
       finishTicket(context, session.ticket,
-          openedAtUs: session.openUs, result: result, replace: true);
+          openedAtUs: session.openUs, result: result);
 
   @override
   Widget build(BuildContext context) {

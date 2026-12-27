@@ -9,6 +9,15 @@ sealed class Opening {
 
   bool get repeats;
 
+  /// 열린 뒤에도 이만큼은 그 오픈을 지나간 것으로 치지 않습니다.
+  int get graceUs;
+
+  /// [nowUs]에 화면이 이야기할 오픈. 막 열린 것도 들어갑니다.
+  int? currentUs(int nowUs) => nextUs(nowUs - graceUs);
+
+  /// 미리 알릴 만한 오픈인지. 매시나 매분 열리는 시계까지 알리면 온종일 울립니다.
+  bool get remindable;
+
   Map<String, dynamic> toJson();
 
   static Opening? fromJson(Object? json) {
@@ -35,6 +44,13 @@ class OnceOpening extends Opening {
 
   @override
   bool get repeats => false;
+
+  /// 10분 동안은 아직 표를 잡는 중입니다.
+  @override
+  int get graceUs => 600000000;
+
+  @override
+  bool get remindable => true;
 
   @override
   Map<String, dynamic> toJson() => {'at': atUs};
@@ -79,6 +95,13 @@ class RepeatOpening extends Opening {
 
   @override
   bool get repeats => true;
+
+  /// "GO"를 볼 만큼만 머물다가 다음 차례로 넘어갑니다.
+  @override
+  int get graceUs => 7000000;
+
+  @override
+  bool get remindable => unit == RepeatUnit.day;
 
   /// `매시 정각`, `매시 30분`, `매분 0초`, `매일 10:00`.
   String get label {

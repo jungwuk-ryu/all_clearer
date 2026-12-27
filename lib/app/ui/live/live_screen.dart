@@ -15,7 +15,8 @@ class LiveScreen extends StatefulWidget {
 
   final Ticket ticket;
 
-  /// 이미 돌고 있는 카운트다운을 이어받을 때. 닫아도 끝내지 않습니다.
+  /// 이미 돌고 있는 카운트다운을 이어받을 때. 닫아도 다른 화면이 쓰고 있으면 끝나지
+  /// 않습니다.
   final LiveSession? session;
 
   static Future<void> open(BuildContext context, Ticket ticket) =>
@@ -41,6 +42,12 @@ class _LiveScreenState extends State<LiveScreen> {
       widget.session ?? LiveSession(_services, widget.ticket);
 
   @override
+  void initState() {
+    super.initState();
+    _session.hold();
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _session.start();
@@ -48,7 +55,7 @@ class _LiveScreenState extends State<LiveScreen> {
 
   @override
   void dispose() {
-    if (widget.session == null) _session.dispose();
+    _session.release();
     super.dispose();
   }
 
