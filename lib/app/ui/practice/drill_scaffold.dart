@@ -37,6 +37,27 @@ class DrillGeometry {
 
   double get line => lineY / size.height;
 
+  /// 글자를 어디까지 키울지. 낮은 창에서 더 키우면 읽을 글보다 밀어야 할 글이
+  /// 많아집니다.
+  static double textOf(BuildContext context) => math.min(
+      MediaQuery.textScalerOf(context).scale(1),
+      AppLayout.of(context).isShort ? 1.2 : 1.5);
+
+  /// 선 아래에 글과 버튼이 다 들어가는 선의 높이. [words]는 글이, [rest]는 버튼과
+  /// 여백이 차지하는 높이입니다.
+  static double lineFor(
+    BuildContext context, {
+    required double words,
+    required double rest,
+    required double most,
+  }) {
+    // 글자를 키우면 줄 수도 함께 늘어나서, 글은 배율보다 가파르게 길어집니다.
+    final need = rest + words * math.pow(textOf(context), 1.5);
+    return (1 - need / MediaQuery.sizeOf(context).height)
+        .clamp(.30, most)
+        .toDouble();
+  }
+
   /// 제목 줄 아래, 직접 해 보는 내용이 놓일 칸.
   ///
   /// 반쯤 접힌 화면에서는 접힌 자리를 피합니다. [hands]면 손이 닿는 면에 놓고, 책처럼
@@ -106,8 +127,8 @@ class DrillGeometry {
       size: size,
       lineY: lineY,
       scene: Rect.fromLTRB(left, top, right, lineY),
-      words: Rect.fromLTRB(
-          x, under, x + width, math.min(bottom, under + 420)),
+      words: Rect.fromLTRB(x, under, x + width,
+          math.min(bottom, under + 260 + 160 * textOf(context))),
       beside: false,
     );
   }
@@ -343,27 +364,27 @@ class DrillPage extends StatelessWidget {
           ),
         Positioned.fromRect(
           rect: g.words,
-          child: LayoutBuilder(
-            builder: (context, box) => SingleChildScrollView(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: box.maxHeight),
-                child: Column(
-                  mainAxisAlignment: g.beside
-                      ? MainAxisAlignment.center
-                      : MainAxisAlignment.spaceBetween,
-                  children: [
-                    Column(mainAxisSize: MainAxisSize.min, children: words),
-                    Padding(
-                      padding: const EdgeInsets.only(top: 24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        spacing: 10,
-                        children: actions,
-                      ),
-                    ),
-                  ],
+          child: MediaQuery.withClampedTextScaling(
+            maxScaleFactor: DrillGeometry.textOf(context),
+            child: Column(
+              mainAxisAlignment: g.beside
+                  ? MainAxisAlignment.center
+                  : MainAxisAlignment.spaceBetween,
+              children: [
+                // 넘치면 글만 밀립니다. 버튼은 언제나 보입니다.
+                Flexible(
+                  child: SingleChildScrollView(
+                    child:
+                        Column(mainAxisSize: MainAxisSize.min, children: words),
+                  ),
                 ),
-              ),
+                const SizedBox(height: 24),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 10,
+                  children: actions,
+                ),
+              ],
             ),
           ),
         ),
@@ -420,13 +441,13 @@ class DrillIntro extends StatelessWidget {
   final Widget? option;
   final String startLabel;
 
-  /// 고를 것이 하나 더 있으면([option]) 작은 휴대폰에서는 선을 올립니다. 선 아래에 글과
-  /// 고를 것과 버튼이 모두 들어갈 자리를 남깁니다.
-  static DrillGeometry geometryOf(BuildContext context, {bool option = false}) {
-    final under = 390 / MediaQuery.sizeOf(context).height;
-    return DrillGeometry.of(
-        context, option ? (1 - under).clamp(.36, .46).toDouble() : .46);
-  }
+  /// 고를 것이 하나 더 있으면([option]) 그 자리도 남깁니다.
+  static DrillGeometry geometryOf(BuildContext context,
+          {bool option = false}) =>
+      DrillGeometry.of(
+          context,
+          DrillGeometry.lineFor(context,
+              words: 157, rest: option ? 233 : 130, most: .46));
 
   @override
   Widget build(BuildContext context) {
@@ -477,8 +498,9 @@ class DrillResult extends StatelessWidget {
   /// 한마디 위에 놓을 것.
   final Widget? extra;
 
-  static DrillGeometry geometryOf(BuildContext context) =>
-      DrillGeometry.of(context, .40);
+  static DrillGeometry geometryOf(BuildContext context) => DrillGeometry.of(
+      context,
+      DrillGeometry.lineFor(context, words: 165, rest: 208, most: .40));
 
   @override
   Widget build(BuildContext context) {

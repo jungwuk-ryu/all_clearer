@@ -61,7 +61,7 @@ void main() {
     await stage.run(const Duration(milliseconds: 700));
     await stage.shoot('sync');
     await stage.tapLabel('닫기');
-    await stage.tapText('골든 타이밍');
+    await stage.tapGauge('골든 타이밍');
     await stage.shoot('golden');
     await stage.tapLabel('닫기');
     await stage.runUntil(openAt(stage) - 3450000);

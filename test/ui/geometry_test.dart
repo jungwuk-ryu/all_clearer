@@ -1,7 +1,9 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:allclearer/app/ui/live/live_geometry.dart';
 import 'package:allclearer/app/ui/live/result_panel.dart';
+import 'package:allclearer/app/ui/live/result_scene.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -9,8 +11,9 @@ import '../support/stage.dart';
 
 /// 창을 마음대로 줄이고 늘려도 자리가 겹치지 않아야 합니다.
 void main() {
-  void check(String name, Size size, EdgeInsets pad, {Rect? fold}) {
-    final g = LiveGeometry.of(size, pad, fold: fold);
+  void checkAt(String name, Size size, EdgeInsets pad,
+      {Rect? fold, required double text}) {
+    final g = LiveGeometry.of(size, pad, fold: fold, text: text);
     final screen = Offset.zero & size;
     final stage = g.stage;
 
@@ -50,6 +53,10 @@ void main() {
           reason: name);
       expect(g.panel.height, greaterThanOrEqualTo(180), reason: name);
     }
+    expect(g.hint.top, greaterThan(stage.lineY), reason: '$name 안내는 선 아래');
+    expect(g.hint.bottom, lessThanOrEqualTo(size.height), reason: '$name 안내');
+    expect(g.hint.height, greaterThan((g.oneLine ? 23.3 : 46.5) * text),
+        reason: '$name 안내가 잘리지 않는다');
     // 작은 창은 2:1입니다. 창 밖을 가리키거나 모양이 다르면 안드로이드가 무시합니다.
     final source = g.pipSource(size);
     expect(screen.expandToInclude(source), screen, reason: '$name 줄어들 자리');
@@ -63,6 +70,13 @@ void main() {
     if (fold != null && g.side) {
       expect(stage.digits.right, lessThan(fold.left));
       expect(g.panel.left, greaterThan(fold.right));
+    }
+  }
+
+  /// 기기에서 글자를 얼마나 키웠든 같은 규칙을 지켜야 합니다.
+  void check(String name, Size size, EdgeInsets pad, {Rect? fold}) {
+    for (final text in [1.0, 1.3, 1.5]) {
+      checkAt('$name ×$text', size, pad, fold: fold, text: text);
     }
   }
 
@@ -86,7 +100,7 @@ void main() {
   test('옆 조작 영역이 낮으면 결과 버튼을 나란히 놓아 다 보인다', () {
     for (final d in Device.all) {
       final g = LiveGeometry.of(d.size, d.padding, fold: d.fold);
-      final compact = g.panel.height < ResultPanel.height;
+      final compact = g.panel.height < ResultPanel.heightFor(1);
       expect(g.panel.height, greaterThanOrEqualTo(compact ? 176 : 0),
           reason: d.name);
     }
@@ -104,6 +118,51 @@ void main() {
           final g = LiveGeometry.of(size, pad);
           expect(g.stage.digits.height, greaterThan(130), reason: name);
           expect(g.panel.height, greaterThanOrEqualTo(174), reason: name);
+        }
+      }
+    }
+  });
+
+  testWidgets('결과 장면은 글자를 키워도 티켓과 글이 화면 안에 있다', (tester) async {
+    for (final d in Device.all) {
+      for (final text in [1.0, 1.3, 1.5]) {
+        for (final won in [true, false]) {
+          late ResultGeometry g;
+          await tester.pumpWidget(MediaQuery(
+            data: MediaQueryData(
+              size: d.size,
+              padding: d.padding,
+              textScaler: TextScaler.linear(text),
+              displayFeatures: [
+                if (d.fold case final fold?)
+                  ui.DisplayFeature(
+                    bounds: fold,
+                    type: ui.DisplayFeatureType.fold,
+                    state: ui.DisplayFeatureState.postureHalfOpened,
+                  ),
+              ],
+            ),
+            child: Builder(builder: (context) {
+              g = ResultGeometry.of(context, won: won);
+              return const SizedBox();
+            }),
+          ));
+          final name = '${d.name} ×$text ${won ? '성공' : '실패'}';
+          final screen = d.padding.deflateRect(Offset.zero & d.size);
+          expect(screen.expandToInclude(g.card), screen, reason: '$name 티켓');
+          expect(screen.expandToInclude(g.words), screen, reason: '$name 글');
+          expect(g.card.overlaps(g.words), isFalse, reason: name);
+          if (g.align == Alignment.bottomCenter) {
+            expect(g.words.bottom, lessThan(g.lineY), reason: '$name 선 위');
+          }
+          if (d.fold case final fold? when fold.height > fold.width) {
+            expect(g.card.right, lessThan(fold.left), reason: name);
+            expect(g.words.left, greaterThan(fold.right), reason: name);
+          }
+          // 성공했을 때는 말이 짧으므로, 눕힌 휴대폰에서도 버튼이 선에 걸치지 않습니다.
+          if (won && text == 1 && g.align != Alignment.topCenter) {
+            expect(g.align, Alignment.bottomCenter, reason: name);
+          }
         }
       }
     }

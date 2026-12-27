@@ -8,9 +8,11 @@ import 'package:allclearer/app/data/ticket.dart';
 
 import 'fake_services.dart';
 
-Ticket concertTicket(int atUs, {String id = 't1'}) => Ticket(
+Ticket concertTicket(int atUs,
+        {String id = 't1', String title = '별빛밴드 겨울 콘서트'}) =>
+    Ticket(
       id: id,
-      title: '별빛밴드 겨울 콘서트',
+      title: title,
       source: const SiteSource('ticket.melon.com'),
       opening: OnceOpening(atUs),
       style: OpenStyle.button,

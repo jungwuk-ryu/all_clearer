@@ -478,7 +478,7 @@ class _TicketEditorState extends State<TicketEditor> {
           child: Row(
             children: [
               Expanded(
-                child: Text(
+                child: Prose(
                   opening.label ?? '예매 오픈',
                   style: AppText.bodyStrong.copyWith(
                       color: selected ? colors.background : colors.text),

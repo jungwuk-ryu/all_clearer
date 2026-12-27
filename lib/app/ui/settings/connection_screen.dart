@@ -260,20 +260,21 @@ class _Card extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(reading.typeLabel,
                         style:
                             AppText.bodyStrong.copyWith(color: colors.text)),
-                    if (best) ...[
-                      const SizedBox(width: 8),
+                    if (best)
                       Pill('이쪽을 쓰세요',
                           color: colors.ready,
                           background: colors.ready.withValues(alpha: .14)),
-                    ],
                   ],
                 ),
-                Text(
+                Prose(
                   '${reading.verdict} · 흔들림 ±${durationText(reading.jitterUs)}',
                   style: AppText.caption.copyWith(color: colors.textDim),
                 ),

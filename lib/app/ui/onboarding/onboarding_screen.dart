@@ -93,8 +93,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               // 책처럼 접었거나 낮고 넓은 창에서는 그림과 글을 나란히 놓습니다.
               final wide = book != null ||
                   tent == null && size.width > size.height * 1.15;
-              final artEnd =
-                  book?.left ?? (wide ? size.width * .52 : size.width);
+              final right = size.width - pad.right;
+              final artEnd = book?.left ?? (wide ? size.width * .52 : right);
               // 작은 휴대폰이나 글자를 키운 기기에서는 글이 들어갈 만큼 선을 올립니다.
               // 노트북처럼 세웠으면 접힌 자리가 선입니다.
               final lineY = tent?.top ??
@@ -107,15 +107,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                               size.height -
                                   _pages
                                       .map((p) => _Words.heightOf(
-                                          context, p, size.width))
+                                          context, p, right - pad.left))
                                       .reduce(math.max))));
-              final art = Rect.fromLTRB(
-                  wide ? pad.left : 0, pad.top + 48, artEnd, lineY);
+              final art =
+                  Rect.fromLTRB(pad.left, pad.top + 48, artEnd, lineY);
               final words = wide
-                  ? Rect.fromLTRB(book?.right ?? artEnd, pad.top,
-                      size.width - pad.right, size.height)
-                  : Rect.fromLTRB(
-                      0, tent?.bottom ?? lineY, size.width, size.height);
+                  ? Rect.fromLTRB(
+                      book?.right ?? artEnd, pad.top, right, size.height)
+                  : Rect.fromLTRB(pad.left, tent?.bottom ?? lineY, right,
+                      size.height);
               return Stack(
                 children: [
                   Positioned.fill(
@@ -145,7 +145,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       onPageChanged: (i) => setState(() => _index = i),
                       children: [
                         for (final page in _pages)
-                          _Words(page: page, box: words, wide: wide),
+                          MediaQuery.withClampedTextScaling(
+                            // 눕힌 휴대폰에서는 이보다 키우면 글이 다 들어가지 않습니다.
+                            maxScaleFactor:
+                                wide && layout.isShort ? 1.15 : 1.5,
+                            child: _Words(page: page, box: words, wide: wide),
+                          ),
                       ],
                     ),
                   ),
@@ -184,7 +189,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           enabled: up > 0,
           child: Transform.translate(
             offset: Offset(0, (1 - Curves.easeOut.transform(up)) * height),
-            child: art,
+            // 그림 속의 글자는 그림입니다. 기기에서 키워도 그대로 둡니다.
+            child: MediaQuery.withNoTextScaling(child: art),
           ),
         ),
       ),
@@ -318,7 +324,7 @@ class _Words extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Prose(page.headline,
+                      TitleText(page.headline,
                           style: AppText.display
                               .copyWith(color: colors.text)),
                       const SizedBox(height: _gap),

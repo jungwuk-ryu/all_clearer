@@ -280,9 +280,7 @@ class _AskCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(ticket.displayTitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+          TitleText(ticket.displayTitle,
               style: AppText.heading.copyWith(color: colors.text)),
           Text('어떻게 됐어요?',
               style: AppText.body.copyWith(color: colors.textDim)),
@@ -342,7 +340,7 @@ class EmptyTicket extends StatelessWidget {
             footer: Row(
               children: [
                 Expanded(
-                  child: Text('어떤 표를\n잡으러 가세요?',
+                  child: TitleText('어떤 표를\n잡으러 가세요?',
                       style: AppText.heading.copyWith(color: colors.text)),
                 ),
                 const SizedBox(width: 10),

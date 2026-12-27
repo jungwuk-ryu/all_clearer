@@ -16,6 +16,7 @@ import '../widgets/digits.dart';
 import '../widgets/frame_clock.dart';
 import '../widgets/horizon.dart';
 import '../widgets/pressable.dart';
+import '../widgets/prose.dart';
 import '../widgets/site_mark.dart';
 import '../widgets/stage.dart';
 import '../widgets/surfaces.dart';
@@ -107,18 +108,15 @@ class _HeroTicketState extends State<HeroTicket> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    TitleText(
                       ticket.displayTitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: AppText.heading.copyWith(
                           fontSize: 19, color: colors.text),
                     ),
                     const SizedBox(height: 2),
-                    Text(
+                    OneLine(
                       openingText(ticket.opening, nowUs: _services.nowUs()),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      alignment: Alignment.centerLeft,
                       style: AppText.body.copyWith(color: colors.textDim),
                     ),
                   ],

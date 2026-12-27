@@ -66,7 +66,8 @@ class _Stats extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(value,
+          OneLine(value,
+              alignment: Alignment.centerLeft,
               style: AppText.digits(38,
                   weight: 740, width: 104, color: colors.text)),
           Text(label, style: AppText.caption.copyWith(color: colors.textDim)),

@@ -94,8 +94,9 @@ void main() {
     await tester.tap(await stage.reveal(find.byType(AppSwitch)));
     await stage.run(const Duration(milliseconds: 500));
     await stage.shoot('68-rehearsal-intro-captcha');
+    final begin = await stage.reveal(find.text('13초 뒤 오픈'));
     final start = stage.world.clock.us;
-    await tester.tap(await stage.reveal(find.text('13초 뒤 오픈')));
+    await tester.tap(begin);
     await stage.runUntil(start + 13000000 - 3200000);
     await stage.shoot('69-rehearsal-count');
     await tester.tap(await stage.reveal(find.text('예매하기')));
@@ -116,8 +117,9 @@ void main() {
         await Stage.open(tester, Device.current, setUp: fillWorld);
     await stage.tapText('연습');
     await stage.tapText('실전 리허설');
+    final begin = await stage.reveal(find.text('13초 뒤 오픈'));
     final start = stage.world.clock.us;
-    await tester.tap(await stage.reveal(find.text('13초 뒤 오픈')));
+    await tester.tap(begin);
     await stage.runUntil(start + 13000000 + 160000);
     await tester.tap(await stage.reveal(find.text('예매하기')));
     await stage.run(const Duration(seconds: 9));

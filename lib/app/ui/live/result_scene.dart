@@ -66,7 +66,8 @@ Future<void> openTicketLink(BuildContext context, Ticket ticket) async {
 /// 접힌 자리에서 뜯깁니다.
 @immutable
 class ResultGeometry {
-  const ResultGeometry._(this.lineY, this.card, this.words, this.align);
+  const ResultGeometry._(this.lineY, this.card, this.words, this.align,
+      {this.row = false});
 
   final double lineY;
   final Rect card;
@@ -76,11 +77,15 @@ class ResultGeometry {
   /// 지평선 위에 세웁니다. 낮은 창에서는 그럴 높이가 없어 가운데에 둡니다.
   final Alignment align;
 
-  /// 글과 버튼에 필요한 높이.
-  static const _words = 262.0;
+  /// 두 버튼을 나란히 놓을지. 쌓을 높이가 모자랄 때 그럽니다.
+  final bool row;
 
-  static ResultGeometry of(BuildContext context) {
+  static ResultGeometry of(BuildContext context, {required bool won}) {
     final layout = AppLayout.of(context);
+    // 글과 버튼에 필요한 높이. 놓쳤을 때는 취소표 이야기와 버튼이 더 있습니다.
+    final text = MediaQuery.textScalerOf(context).scale(1);
+    final most = 146 + 116 * text;
+    final need = won ? 82 + 61 * text : most;
     final pad = MediaQuery.paddingOf(context);
     final size = layout.size;
     final left = pad.left + 24;
@@ -89,36 +94,45 @@ class ResultGeometry {
     final bottom = size.height - math.max(pad.bottom, 12) - 12;
     const over = 1.36 * .60;
     const under = 1.36 * .40;
+    // 티켓 아랫단과 글 사이.
+    const apart = 44.0;
 
     ResultGeometry at(double lineY, double width, double x,
-        [({double left, double right})? beside]) {
+        {({double left, double right})? beside, bool row = false}) {
       final card = Rect.fromLTWH(x - width / 2,
           lineY - StubCard.cutFor(width), width, StubCard.heightFor(width));
       if (beside != null) {
-        final stands = lineY - 26 - top >= _words;
+        final stands = lineY - 26 - top >= need;
         return ResultGeometry._(
           lineY,
           card,
           Rect.fromLTRB(
               beside.left, top, beside.right, stands ? lineY - 26 : bottom),
           stands ? Alignment.bottomCenter : Alignment.center,
+          // 글이 한 줄 더 늘어나도 버튼이 밀려나지 않아야 합니다.
+          row: !won && !stands && bottom - top < most + 24 * text,
         );
       }
       final box = math.min(right - left, 400.0);
       return ResultGeometry._(
         lineY,
         card,
-        Rect.fromLTRB(x - box / 2, math.min(card.bottom + 44, bottom),
+        Rect.fromLTRB(x - box / 2, math.min(card.bottom + apart, bottom),
             x + box / 2, bottom),
         Alignment.topCenter,
+        row: row,
       );
     }
 
     if (layout.isTabletop) {
       final lineY = layout.fold!.center.dy;
-      final width = math.min(
-          (lineY - top) / over, (bottom - lineY - _words + 60) / under);
-      return at(lineY, width.clamp(150, 300), size.width / 2);
+      double width(double words) => math
+          .min((lineY - top) / over, (bottom - lineY - apart - words) / under)
+          .clamp(150, 300);
+      // 버튼을 쌓아서 티켓이 너무 작아지면 나란히 놓고 그만큼 티켓을 키웁니다.
+      final row = !won && width(need) < 200;
+      return at(lineY, width(row ? need - 64 : need), (left + right) / 2,
+          row: row);
     }
     if (layout.isBook || size.width > size.height) {
       final lineY = size.height * .58;
@@ -129,20 +143,22 @@ class ResultGeometry {
         final box = math.min(right - fold.right - 40, 340.0);
         final x = (fold.right + right) / 2;
         return at(lineY, card, (left + fold.left) / 2,
-            (left: x - box / 2, right: x + box / 2));
+            beside: (left: x - box / 2, right: x + box / 2));
       }
       final box = math.min(right - left - card - 44, 340.0);
       final start = (left + right - card - 56 - box) / 2;
       final words = start + card + 56;
-      return at(
-          lineY, card, start + card / 2, (left: words, right: words + box));
+      return at(lineY, card, start + card / 2,
+          beside: (left: words, right: words + box));
     }
     // 글과 버튼 자리를 먼저 떼어 놓고, 남은 곳에 티켓을 키웁니다.
-    final room = bottom - top - _words - 44;
+    final room = bottom - top - most - apart;
     final width = math.min(size.height * .34, room / 1.36).clamp(150.0, 300.0);
-    final lineY = math.min(size.height * .5,
-        bottom - _words - 44 - width * under);
-    return at(lineY, width, size.width / 2);
+    final lineY = math.max(
+        top + width * over,
+        math.min(
+            size.height * .5, bottom - most - apart - width * under));
+    return at(lineY, width, (left + right) / 2);
   }
 }
 
@@ -240,7 +256,7 @@ class _ResultSceneState extends State<ResultScene>
 
   @override
   Widget build(BuildContext context) {
-    final g = ResultGeometry.of(context);
+    final g = ResultGeometry.of(context, won: _won);
     return AppColorsScope(
       colors: AppColors.dark,
       child: SystemBars(
@@ -265,7 +281,8 @@ class _ResultSceneState extends State<ResultScene>
                   child: Align(
                     alignment: g.align,
                     child: SingleChildScrollView(
-                        child: Builder(builder: _words)),
+                        child: Builder(
+                            builder: (context) => _words(context, g.row))),
                   ),
                 ),
               ),
@@ -296,8 +313,13 @@ class _ResultSceneState extends State<ResultScene>
     );
   }
 
-  Widget _words(BuildContext context) {
+  Widget _words(BuildContext context, bool row) {
     final colors = AppColors.of(context);
+    final again = AppButton('취소표에 다시 도전',
+        icon: AppIcons.refresh, kind: ButtonKind.bright, onTap: _again);
+    final close = AppButton('닫기',
+        kind: _won ? ButtonKind.bright : ButtonKind.neutral,
+        onTap: () => Navigator.pop(context));
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -315,16 +337,17 @@ class _ResultSceneState extends State<ResultScene>
           style: AppText.body.copyWith(color: colors.textDim),
         ),
         const SizedBox(height: 22),
-        if (!_won) ...[
-          AppButton('취소표에 다시 도전',
-              icon: AppIcons.refresh, kind: ButtonKind.bright, onTap: _again),
-          const SizedBox(height: 10),
-        ],
-        AppButton(
-          '닫기',
-          kind: _won ? ButtonKind.bright : ButtonKind.neutral,
-          onTap: () => Navigator.pop(context),
-        ),
+        if (_won)
+          close
+        else if (row)
+          Row(
+            spacing: 10,
+            children: [
+              Expanded(flex: 3, child: again),
+              Expanded(flex: 2, child: close),
+            ],
+          )
+        else ...[again, const SizedBox(height: 10), close],
       ],
     );
   }

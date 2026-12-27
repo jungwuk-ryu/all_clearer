@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 
 import '../../data/ticket.dart';
@@ -10,14 +12,17 @@ import '../widgets/prose.dart';
 
 /// 열린 뒤에 결과를 묻습니다.
 class ResultPanel extends StatelessWidget {
-  const ResultPanel({super.key, required this.session, this.compact = false});
+  const ResultPanel({super.key, required this.session, required this.room});
 
   final LiveSession session;
 
-  /// 두 버튼을 나란히 놓습니다. 높이가 [height]보다 낮은 자리에서 씁니다.
-  final bool compact;
+  /// 쓸 수 있는 높이. 모자라면 두 버튼을 나란히 놓습니다.
+  final double room;
 
-  static const height = 244.0;
+  static const _calm = '천천히 답해도 돼요. 표부터 잡으세요.';
+
+  /// 두 버튼을 위아래로 놓을 때의 높이. [text]는 기기에서 키운 글자의 배율입니다.
+  static double heightFor(double text) => 173 + 71 * text;
 
   void _finish(BuildContext context, StubResult result) =>
       finishTicket(context, session.ticket,
@@ -25,6 +30,18 @@ class ResultPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final compact =
+        room < heightFor(MediaQuery.textScalerOf(context).scale(1));
+    return MediaQuery.withClampedTextScaling(
+      // 나란히 놓아도 모자란 아주 낮은 창에서는 버튼이 가려지지 않을 만큼만 글자를
+      // 키웁니다.
+      maxScaleFactor:
+          compact ? math.max(1, (room - 108) / 71) : double.infinity,
+      child: Builder(builder: (context) => _content(context, compact)),
+    );
+  }
+
+  Widget _content(BuildContext context, bool compact) {
     final colors = AppColors.of(context);
     final caught = AppButton('잡았어요',
         icon: AppIcons.confetti,
@@ -39,8 +56,12 @@ class ResultPanel extends StatelessWidget {
         Text('어떻게 됐어요?',
             style: AppText.title.copyWith(color: colors.text)),
         const SizedBox(height: 4),
-        Prose('천천히 답해도 돼요. 표부터 잡으세요.',
-            style: AppText.body.copyWith(color: colors.textDim)),
+        if (compact)
+          OneLine(_calm, style: AppText.body.copyWith(color: colors.textDim))
+        else
+          Prose(_calm,
+              textAlign: TextAlign.center,
+              style: AppText.body.copyWith(color: colors.textDim)),
         const SizedBox(height: 18),
         if (compact)
           Row(

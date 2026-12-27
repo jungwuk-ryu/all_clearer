@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 
 import '../design/tokens.dart';
 import 'pressable.dart';
+import 'prose.dart';
 
 class AppSwitch extends StatelessWidget {
   const AppSwitch({
@@ -126,10 +127,8 @@ class Segmented<T> extends StatelessWidget {
                     selected: key == value,
                     label: items[key],
                     child: Center(
-                      child: Text(
+                      child: OneLine(
                         items[key]!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                         style: AppText.label.copyWith(
                             color:
                                 key == value ? colors.text : colors.textDim),

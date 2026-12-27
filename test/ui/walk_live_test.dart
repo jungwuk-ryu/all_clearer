@@ -28,10 +28,10 @@ void main() {
     await stage.run(const Duration(milliseconds: 700));
     await stage.shoot('31-sync');
     await stage.tapLabel('닫기');
-    await stage.tapText('골든 타이밍');
+    await stage.tapGauge('골든 타이밍');
     await stage.shoot('32-golden');
     await stage.tapLabel('닫기');
-    await stage.tapText('오픈 준비');
+    await stage.tapGauge('오픈 준비');
     await stage.shoot('33-checklist');
     await stage.tapLabel('닫기');
     await stage.tapLabel('더 보기');
@@ -39,8 +39,12 @@ void main() {
     await stage.tapLabel('닫기');
     // 숫자가 해의 자리를 비켜 움직이기 시작할 때는 다른 것이 모두 사라져 있어야 합니다.
     await stage.runUntil(openAt - 11900000);
-    for (final text in ['서버 시각', '골든 타이밍', '예매 페이지 열기']) {
-      expect(opacityOf(tester, find.text(text)), 0, reason: text);
+    for (final part in [
+      find.text('서버 시각'),
+      find.byType(SyncGauge),
+      find.text('예매 페이지 열기'),
+    ]) {
+      expect(opacityOf(tester, part), 0, reason: '$part');
     }
     await stage.runUntil(openAt - 11000000);
     await stage.shoot('35-live-count-11');
@@ -71,7 +75,7 @@ void main() {
       openAt = w.clock.us + 41000000;
     });
     await stage.openFirstTicket();
-    await stage.tapText('골든 타이밍');
+    await stage.tapGauge('골든 타이밍');
     await stage.shoot('32-golden-reload');
     await stage.tapLabel('닫기');
     // 새로고침해야 열리는 곳에서는 그렇게 알려 줍니다.
@@ -98,7 +102,7 @@ void main() {
     await stage.tapLabel('돌아가기');
     await stage.tapText('NOL 티켓');
     await stage.shoot('43-live-site-clock');
-    await stage.tapText('목표 시각');
+    await stage.tapGauge('목표 시각');
     await stage.shoot('44-target');
     expect(RepeatOpening.onTheHour.repeats, isTrue);
     await stage.close();

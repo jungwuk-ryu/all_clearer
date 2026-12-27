@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -238,6 +240,10 @@ class TileLabel extends StatelessWidget {
   final Widget mark;
   final String text;
 
+  /// 이름이 칸보다 길면 글자를 줄이되, 기기에서 키우지 않은 크기까지만 줄입니다.
+  static double _least(BuildContext context) =>
+      .92 / math.max(.92, MediaQuery.textScalerOf(context).scale(1));
+
   @override
   Widget build(BuildContext context) => Column(
         mainAxisSize: MainAxisSize.min,
@@ -245,14 +251,25 @@ class TileLabel extends StatelessWidget {
           mark,
           const SizedBox(height: 7),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 1),
-            child: Text(
-              // 좁은 칸에서는 학교 이름만으로도 충분합니다.
-              text.replaceFirst(RegExp(r' (수강신청|포털)$'), ''),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppText.tiny
-                  .copyWith(color: AppColors.of(context).textDim),
+            // 이름끼리 붙으면 어디까지가 한 이름인지 알 수 없습니다.
+            padding: const EdgeInsets.symmetric(horizontal: 3),
+            child: LayoutBuilder(
+              builder: (context, box) => FittedBox(
+                fit: BoxFit.scaleDown,
+                child: ConstrainedBox(
+                  // 직접 지은 이름은 얼마나 길지 모르니, 그래도 모자라면 자릅니다.
+                  constraints: BoxConstraints(
+                      maxWidth: box.maxWidth / _least(context)),
+                  child: Text(
+                    // 좁은 칸에서는 학교 이름만으로도 충분합니다.
+                    text.replaceFirst(RegExp(r' (수강신청|포털)$'), ''),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.tiny
+                        .copyWith(color: AppColors.of(context).textDim),
+                  ),
+                ),
+              ),
             ),
           ),
         ],

@@ -16,6 +16,7 @@ import '../widgets/digits.dart';
 import '../widgets/frame_clock.dart';
 import '../widgets/horizon.dart';
 import '../widgets/sheet.dart';
+import '../widgets/prose.dart';
 import '../widgets/site_mark.dart';
 import '../widgets/stage.dart';
 import '../widgets/toast.dart';
@@ -24,7 +25,6 @@ import 'live_horizon.dart';
 import 'live_panel.dart';
 import 'options_sheet.dart';
 import 'result_panel.dart';
-import '../widgets/prose.dart';
 
 /// 카운트다운 화면의 본체. 전체 화면으로도, 넓은 화면의 오른쪽 칸으로도 씁니다.
 class LiveView extends StatefulWidget {
@@ -141,10 +141,12 @@ class _LiveViewState extends State<LiveView>
           final size = box.biggest;
           final full = widget.onClose != null;
           final media = MediaQuery.of(context);
+          final text = media.textScaler.scale(1);
           final geometry = LiveGeometry.of(
             size,
             full ? media.padding : const EdgeInsets.only(top: 8),
             fold: full ? AppLayout.of(context).fold : null,
+            text: text,
           );
           if (full) {
             _tellPipSource(geometry.pipSource(size), media.devicePixelRatio);
@@ -235,12 +237,10 @@ class _LiveViewState extends State<LiveView>
                 child: AnimatedSwitcher(
                   duration: Motion.normal,
                   child: asking
-                      ? ResultPanel(
-                          session: session,
-                          compact: g.panel.height < ResultPanel.height)
+                      ? ResultPanel(session: session, room: g.panel.height)
                       : LivePanel(
                           session: session,
-                          compact: g.panel.height < LivePanel.height,
+                          room: g.panel.height,
                           onOpen: _openSite,
                           onOpenBeside: _canSplit(context)
                               ? () => _openSite(beside: true)
@@ -260,11 +260,15 @@ class _LiveViewState extends State<LiveView>
                   ? const Duration(milliseconds: 80)
                   : Motion.slow,
               opacity: phase == LivePhase.count ? 1 : 0,
-              child: Prose(
-                '해가 선에 닿는 박자를 타다가\n'
-                '빛이 켜지는 순간 ${session.ticket.style.act}',
-                textAlign: TextAlign.center,
-                style: AppText.body.copyWith(color: colors.textDim),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.topCenter,
+                child: Text(
+                  '해가 선에 닿는 박자를 타다가${g.oneLine ? ' ' : '\n'}'
+                  '빛이 켜지는 순간 ${session.ticket.style.act}',
+                  textAlign: TextAlign.center,
+                  style: AppText.body.copyWith(color: colors.textDim),
+                ),
               ),
             ),
           ),
@@ -354,8 +358,11 @@ class _Header extends StatelessWidget {
                     label: '크게 보기', onTap: onExpand),
               const SizedBox(width: 12),
               Expanded(
+                // 버튼 줄의 높이는 정해져 있으므로, 여기서는 글자를 키우지 않습니다.
                 child: titleWidth == null
-                    ? _title(colors, ticket, when, AppText.heading, gap: 1)
+                    ? MediaQuery.withNoTextScaling(
+                        child: _title(colors, ticket, when, AppText.heading,
+                            gap: 1))
                     : const SizedBox.shrink(),
               ),
               const SizedBox(width: 12),
@@ -383,11 +390,17 @@ class _Header extends StatelessWidget {
               ),
             ],
           ),
-          if (titleWidth != null) ...[
-            const SizedBox(height: 16),
+          if (titleWidth case final width?) ...[
+            const SizedBox(height: 12),
             SizedBox(
-              width: titleWidth,
-              child: _title(colors, ticket, when, AppText.title),
+              width: width,
+              child: _fits(context, ticket.displayTitle, width)
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: _title(colors, ticket, when, AppText.title),
+                    )
+                  : _title(colors, ticket, when, AppText.heading,
+                      gap: 3, lines: 2),
             ),
           ],
         ],
@@ -395,8 +408,20 @@ class _Header extends StatelessWidget {
     );
   }
 
+  /// 제목이 큰 글씨로 한 줄에 들어가는지. 넘치면 작게 두 줄로 적습니다.
+  static bool _fits(BuildContext context, String title, double width) {
+    final painter = TextPainter(
+      text: TextSpan(text: title, style: AppText.title),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final fits = painter.width <= width;
+    painter.dispose();
+    return fits;
+  }
+
   Widget _title(AppColors colors, Ticket ticket, String when, TextStyle style,
-          {double gap = 4}) =>
+          {double gap = 4, int lines = 1}) =>
       Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -417,10 +442,9 @@ class _Header extends StatelessWidget {
           SizedBox(height: gap),
           Semantics(
             header: true,
-            child: Text(
+            child: TitleText(
               ticket.displayTitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              maxLines: lines,
               style: style.copyWith(color: colors.text),
             ),
           ),

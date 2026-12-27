@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 
 import '../../core/time/sync_types.dart';
@@ -22,16 +24,18 @@ class LivePanel extends StatelessWidget {
     required this.session,
     required this.onOpen,
     this.onOpenBeside,
-    this.compact = false,
+    required this.room,
   });
 
-  /// 여유 있게 놓았을 때의 높이.
-  static const height = 196.0;
+  /// 여유 있게 놓았을 때의 높이. [lines]는 게이지의 설명이 차지하는 줄, [text]는
+  /// 기기에서 키운 글자의 배율입니다.
+  static double heightFor({int lines = 1, double text = 1}) =>
+      157 + (23 + 16 * lines) * text;
 
   final LiveSession session;
 
-  /// [height]보다 낮은 자리에서 간격을 좁혀 다 보이게 합니다.
-  final bool compact;
+  /// 쓸 수 있는 높이. 모자라면 간격을 좁혀 다 보이게 합니다.
+  final double room;
 
   /// 예매 페이지로 가기.
   final VoidCallback onOpen;
@@ -43,11 +47,30 @@ class LivePanel extends StatelessWidget {
   static const _narrow = 270.0;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-      builder: (context, box) =>
-          _content(context, narrow: box.maxWidth < _narrow));
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        final text = MediaQuery.textScalerOf(context).scale(1);
+        final narrow = box.maxWidth < _narrow;
+        // 글자를 키웠으면 넓은 자리에서도 두 줄이 낫습니다. 높이가 될 때만 그럽니다.
+        final two = narrow ||
+            box.maxWidth < _narrow * text &&
+                room >= heightFor(lines: 2, text: text);
+        final lines = two ? 2 : 1;
+        final compact = room < heightFor(lines: lines, text: text);
+        return MediaQuery.withClampedTextScaling(
+          // 간격을 좁혀도 모자란 아주 낮은 창에서는 버튼이 가려지지 않을 만큼만
+          // 글자를 키웁니다.
+          maxScaleFactor: compact
+              ? math.max(1, (room - 140) / (23 + 16 * lines))
+              : double.infinity,
+          child: Builder(
+            builder: (context) => _content(context,
+                narrow: narrow, lines: lines, compact: compact),
+          ),
+        );
+      });
 
-  Widget _content(BuildContext context, {required bool narrow}) {
+  Widget _content(BuildContext context,
+      {required bool narrow, required int lines, required bool compact}) {
     final services = session.services;
     final settings = services.store.settings;
     final ticket = session.ticket;
@@ -63,7 +86,7 @@ class LivePanel extends StatelessWidget {
             children: [
               Expanded(
                 child: SyncGauge(
-                    session: session, compact: compact, narrow: narrow),
+                    session: session, compact: compact, lines: lines),
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -75,7 +98,7 @@ class LivePanel extends StatelessWidget {
                           ? '기본'
                           : signedText(session.golden.beatUs),
                   compact: compact,
-                  narrow: narrow,
+                  lines: lines,
                   label: '골든 타이밍',
                   color: Beam.colors[2],
                   onTap: () => showAppSheet<void>(context,
@@ -88,7 +111,7 @@ class LivePanel extends StatelessWidget {
                     ? Gauge(
                         value: targetShort(ticket.opening as RepeatOpening),
                         compact: compact,
-                        narrow: narrow,
+                        lines: lines,
                         label: '목표 시각',
                         color: Beam.colors[3],
                         onTap: () => showAppSheet<void>(context,
@@ -97,7 +120,7 @@ class LivePanel extends StatelessWidget {
                     : Gauge(
                         value: '${ticket.doneCount}/${ticket.checklist.length}',
                         compact: compact,
-                        narrow: narrow,
+                        lines: lines,
                         label: '오픈 준비',
                         color: ticket.doneCount == ticket.checklist.length
                             ? AppColors.dark.ready
@@ -198,7 +221,7 @@ class Gauge extends StatelessWidget {
     required this.onTap,
     this.busy = false,
     this.compact = false,
-    this.narrow = false,
+    this.lines = 1,
   });
 
   final String value;
@@ -208,8 +231,8 @@ class Gauge extends StatelessWidget {
   final bool busy;
   final bool compact;
 
-  /// 설명을 줄이는 대신 두 줄로 나눌지.
-  final bool narrow;
+  /// 설명을 놓을 줄. 좁은 자리에서는 작게 줄이는 대신 두 줄로 나눕니다.
+  final int lines;
 
   @override
   Widget build(BuildContext context) {
@@ -219,7 +242,7 @@ class Gauge extends StatelessWidget {
       label: '$label $value',
       child: Container(
         padding: EdgeInsets.fromLTRB(
-            narrow ? 12 : 14, compact ? 9 : 13, 10, compact ? 8 : 12),
+            lines > 1 ? 12 : 14, compact ? 9 : 13, 10, compact ? 8 : 12),
         decoration: ShapeDecoration(
           color: const Color(0x14FFFFFF),
           shape: RoundedSuperellipseBorder(
@@ -251,8 +274,8 @@ class Gauge extends StatelessWidget {
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
                     child: Text(
-                      narrow ? label.replaceFirst(' ', '\n') : label,
-                      maxLines: narrow ? 2 : 1,
+                      lines > 1 ? label.replaceFirst(' ', '\n') : label,
+                      maxLines: lines,
                       style: AppText.tiny.copyWith(color: colors.textDim),
                     ),
                   ),
@@ -325,12 +348,12 @@ class SyncGauge extends StatelessWidget {
     super.key,
     required this.session,
     this.compact = false,
-    this.narrow = false,
+    this.lines = 1,
   });
 
   final LiveSession session;
   final bool compact;
-  final bool narrow;
+  final int lines;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -362,7 +385,7 @@ class SyncGauge extends StatelessWidget {
             label: label,
             busy: state.isMeasuring,
             compact: compact,
-            narrow: narrow,
+            lines: lines,
             color: state.borrowsStandard && !state.isMeasuring
                 ? colors.ready
                 : verdictColor(result, colors, measuring: state.isMeasuring),

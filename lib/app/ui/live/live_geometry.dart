@@ -18,6 +18,7 @@ class LiveGeometry {
     required this.clock,
     required this.panel,
     required this.hint,
+    required this.oneLine,
     required this.side,
     required this.maxDigits,
   });
@@ -40,8 +41,11 @@ class LiveGeometry {
   /// 조작 영역.
   final Rect panel;
 
-  /// 마지막 10초에 조작 영역 대신 나오는 한 줄.
+  /// 마지막 10초에 조작 영역 대신 나오는 안내.
   final Rect hint;
+
+  /// 안내를 한 줄로 이을지. 낮은 창에서는 선 아래에 두 줄이 설 높이가 없습니다.
+  final bool oneLine;
 
   /// 조작 영역이 옆에 있는지.
   final bool side;
@@ -62,7 +66,10 @@ class LiveGeometry {
   }
 
   static const _page = 20.0;
-  static const _headerHeight = 126.0;
+  static const _headerHeight = 128.0;
+
+  /// 머리글에서 글이 차지하는 높이. 기기에서 글자를 키우면 이만큼이 함께 커집니다.
+  static const _headerText = 65.0;
 
   /// 제목이 버튼 줄로 올라왔을 때의 머리글.
   static const _flatHeight = 46.0;
@@ -76,7 +83,9 @@ class LiveGeometry {
   /// 옆에 놓은 조작 영역은 숫자와 함께 지평선 위에 섭니다. 선과는 이만큼 떨어집니다.
   static const _aboveLine = 22.0;
 
-  static LiveGeometry of(Size size, EdgeInsets pad, {Rect? fold}) {
+  /// [text]는 기기에서 키운 글자의 배율입니다.
+  static LiveGeometry of(Size size, EdgeInsets pad,
+      {Rect? fold, double text = 1}) {
     final top = pad.top + 8;
     final bottom = size.height - math.max(pad.bottom, 12) - 8;
     final left = pad.left + _page;
@@ -86,6 +95,7 @@ class LiveGeometry {
       return _build(
         stageBox: Rect.fromLTRB(left, top, right, fold.top),
         lineY: fold.top - 1,
+        text: text,
         panel: Rect.fromLTRB(
             left + math.max(0, (right - left - 560) / 2),
             fold.bottom + 16,
@@ -99,6 +109,7 @@ class LiveGeometry {
       return _build(
         stageBox: Rect.fromLTRB(left, top, fold.left - 12, bottom),
         lineY: lineY,
+        text: text,
         panel: Rect.fromLTRB(
             fold.right + 20, top + _barHeight, right, lineY - _aboveLine),
         side: true,
@@ -119,6 +130,7 @@ class LiveGeometry {
       return _build(
         stageBox: Rect.fromLTRB(left, top, right - width - 24, bottom),
         lineY: lineY,
+        text: text,
         panel: flat
             ? Rect.fromLTRB(right - width, top + 56, right, lineY - 14)
             : Rect.fromLTRB(
@@ -135,6 +147,7 @@ class LiveGeometry {
     return _build(
       stageBox: Rect.fromLTRB(left, top, right, lineY),
       lineY: lineY,
+      text: text,
       panel: Rect.fromLTRB(left + inset, lineY + 22, right - inset, bottom),
       side: false,
     );
@@ -143,6 +156,7 @@ class LiveGeometry {
   static LiveGeometry _build({
     required Rect stageBox,
     required double lineY,
+    required double text,
     required Rect panel,
     required bool side,
     bool flat = false,
@@ -151,12 +165,14 @@ class LiveGeometry {
   }) {
     final last = finale ?? stageBox;
     final room = lineY - stageBox.top;
-    final low = flat || room <= 250;
+    // 제목 아래에 숫자가 설 높이가 모자라면 제목을 버튼 줄로 올립니다.
+    final tall = _headerHeight + _headerText * (text - 1);
+    final low = flat || room - tall <= 122;
     final header = Rect.fromLTRB(
         stageBox.left,
         stageBox.top,
         headerRight ?? stageBox.right,
-        stageBox.top + (low ? _flatHeight : _headerHeight));
+        stageBox.top + (low ? _flatHeight : tall));
     final under = header.bottom + (low ? 10 : 6);
     final gap = low ? 16.0 : 30.0;
     final clock = Rect.fromLTRB(
@@ -169,7 +185,9 @@ class LiveGeometry {
       titleWidth: stageBox.width,
       clock: clock,
       panel: panel,
-      hint: Rect.fromLTRB(last.left, lineY + 26, last.right, lineY + 86),
+      hint: Rect.fromLTRB(last.left, lineY + 26, last.right,
+          lineY + 38 + (flat ? 24 : 48) * text),
+      oneLine: flat,
       side: side,
       maxDigits: math.min(stageBox.width * .58, 440),
       stage: StageGeometry(

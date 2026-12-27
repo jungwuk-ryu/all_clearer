@@ -51,7 +51,7 @@ class CaptchaRound extends StatelessWidget {
               CaptchaPad(
                 onSolved: onSolved,
                 pictureHeight: low
-                    ? 104
+                    ? (box.maxHeight - 6).clamp(60.0, 104.0)
                     : (box.maxHeight - rest).clamp(84.0, _picture),
               ),
             ],
@@ -185,7 +185,6 @@ class _CaptchaPadState extends State<CaptchaPad>
     final entry = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (low) const SizedBox(height: 16),
         Row(
           children: [
             Expanded(
@@ -226,7 +225,8 @@ class _CaptchaPadState extends State<CaptchaPad>
                   decoration: InputDecoration(
                     isCollapsed: true,
                     border: InputBorder.none,
-                    hintText: '여섯 글자',
+                    // 낮은 창에는 안내를 따로 둘 높이가 없어 빈 칸에 적습니다.
+                    hintText: low && _wrong ? '달라요. 다시 적어 주세요' : '여섯 글자',
                     hintStyle:
                         AppText.body.copyWith(color: colors.textFaint),
                   ),
@@ -238,24 +238,24 @@ class _CaptchaPadState extends State<CaptchaPad>
                 size: 58, label: '다른 문자로 바꾸기', onTap: _renew),
           ],
         ),
-        SizedBox(
-          height: CaptchaPad._notice,
-          child: Center(
-            child: Text(
-              _wrong ? '달라요. 새 문자를 적어 주세요.' : '',
-              style: AppText.caption.copyWith(color: colors.danger),
+        if (!low)
+          SizedBox(
+            height: CaptchaPad._notice,
+            child: Center(
+              child: Text(
+                _wrong ? '달라요. 새 문자를 적어 주세요.' : '',
+                style: AppText.caption.copyWith(color: colors.danger),
+              ),
             ),
           ),
-        ),
-        ],
-      );
+      ],
+    );
     // 배치가 바뀌어도 입력 칸과 키보드를 그대로 둡니다.
     final field = KeyedSubtree(key: _entry, child: entry);
     return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: low ? 720 : 420),
       child: low
           ? Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 18,
               children: [Expanded(child: picture), Expanded(child: field)],
             )

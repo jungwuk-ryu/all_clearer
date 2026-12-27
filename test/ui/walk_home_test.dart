@@ -34,7 +34,7 @@ void main() {
       final stage = await Stage.open(tester, Device.current,
           dark: dark, setUp: fillWorld);
       await stage.shoot('10-home-$tone');
-      await tester.longPress(await stage.reveal(find.text('1학기 수강신청')));
+      await tester.longPress(await stage.reveal(findWords('1학기 수강신청')));
       await stage.run(const Duration(milliseconds: 600));
       await stage.shoot('11-ticket-menu-$tone');
       await stage.tapLabel('닫기');

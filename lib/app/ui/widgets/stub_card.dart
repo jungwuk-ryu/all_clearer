@@ -6,6 +6,7 @@ import '../../core/timing/kst.dart';
 import '../../data/ticket.dart';
 import '../design/ramp.dart';
 import '../design/tokens.dart';
+import 'prose.dart';
 import 'ticket_shape.dart';
 
 /// 티켓북에 남는 티켓.
@@ -114,7 +115,8 @@ class StubCard extends StatelessWidget {
                     children: [
                       Expanded(
                         child: Text(
-                          stub.title,
+                          keepWords(stub.title),
+                          semanticsLabel: stub.title,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           textScaler: TextScaler.noScaling,

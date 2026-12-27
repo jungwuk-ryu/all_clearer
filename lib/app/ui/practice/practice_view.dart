@@ -159,22 +159,8 @@ class _HandCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('손끝 맞추기',
-                          style: AppText.title.copyWith(color: colors.text)),
-                      const SizedBox(height: 3),
-                      Prose(
-                        profile == null
-                            ? '여덟 번만 누르면 내 버릇에 맞춰 신호를 옮겨 드려요.'
-                            : '신호보다 평균 ${durationText(profile.upBiasUs)} '
-                                '${profile.upBiasUs < 0 ? '먼저' : '뒤에'} 눌러요. '
-                                '실전에 반영하고 있어요.',
-                        style: AppText.body.copyWith(color: colors.textDim),
-                      ),
-                    ],
-                  ),
+                  child: Text('손끝 맞추기',
+                      style: AppText.title.copyWith(color: colors.text)),
                 ),
                 if (profile != null) ...[
                   const SizedBox(width: 14),
@@ -183,6 +169,15 @@ class _HandCard extends StatelessWidget {
                           weight: 700, width: 100, color: colors.text)),
                 ],
               ],
+            ),
+            const SizedBox(height: 3),
+            Prose(
+              profile == null
+                  ? '여덟 번만 누르면 내 버릇에 맞춰 신호를 옮겨 드려요.'
+                  : '신호보다 평균 ${durationText(profile.upBiasUs)} '
+                      '${profile.upBiasUs < 0 ? '먼저' : '뒤에'} 눌러요.\n'
+                      '실전에 반영하고 있어요.',
+              style: AppText.body.copyWith(color: colors.textDim),
             ),
             _artBox(
               graphHeight,
@@ -234,10 +229,9 @@ class _Drill {
         children: [
           Text(title, style: AppText.heading.copyWith(color: colors.text)),
           const SizedBox(height: 1),
-          Text(
+          OneLine(
             history.isEmpty ? hint : '최고 ${format(history.reduce(math.min))}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            alignment: Alignment.centerLeft,
             style: AppText.caption.copyWith(color: colors.textDim),
           ),
         ],

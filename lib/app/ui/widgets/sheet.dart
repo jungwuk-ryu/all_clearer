@@ -118,7 +118,7 @@ class SheetScaffold extends StatelessWidget {
               Expanded(
                 child: Semantics(
                   header: true,
-                  child: Text(title,
+                  child: TitleText(title,
                       style: AppText.title.copyWith(color: colors.text)),
                 ),
               ),

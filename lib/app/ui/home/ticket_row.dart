@@ -7,6 +7,7 @@ import '../../services/services.dart';
 import '../design/tokens.dart';
 import '../format.dart';
 import '../widgets/pressable.dart';
+import '../widgets/prose.dart';
 import '../widgets/site_mark.dart';
 import '../widgets/ticket_shape.dart';
 
@@ -38,7 +39,6 @@ class TicketRow extends StatelessWidget {
       selected: selected,
       scale: .98,
       child: Container(
-        constraints: const BoxConstraints(minHeight: 78),
         clipBehavior: Clip.antiAlias,
         decoration: ShapeDecoration(
           color: colors.surface,
@@ -52,65 +52,73 @@ class TicketRow extends StatelessWidget {
                 : BorderSide.none,
           ),
         ),
-        child: IntrinsicHeight(
-          child: Row(
-            children: [
-              SizedBox(
-                width: _stub - 1,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    FittedBox(
-                      child: Text(big,
-                          style: AppText.digits(21,
-                              weight: 700, width: 94, color: colors.text)),
-                    ),
-                    Text(small,
-                        style:
-                            AppText.tiny.copyWith(color: colors.textDim)),
-                  ],
-                ),
-              ),
-              Perforation(
+        child: Stack(
+          children: [
+            Positioned(
+              left: _stub - 1,
+              top: 0,
+              bottom: 0,
+              child: Perforation(
                   color: colors.isDark
                       ? const Color(0x2EFFFFFF)
                       : const Color(0x261B2340),
                   axis: Axis.vertical,
                   inset: 12),
-              const SizedBox(width: 15),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 13),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        ticket.displayTitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style:
-                            AppText.bodyStrong.copyWith(color: colors.text),
-                      ),
-                      const SizedBox(height: 1),
-                      Text(
-                        ticket.title.isEmpty
-                            ? openingText(ticket.opening, nowUs: now)
-                            : ticket.placeName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style:
-                            AppText.caption.copyWith(color: colors.textDim),
-                      ),
-                    ],
+            ),
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 78),
+              child: Row(
+                children: [
+                  Container(
+                    width: _stub - 1,
+                    padding: const EdgeInsets.symmetric(horizontal: 7),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        OneLine(big,
+                            style: AppText.digits(21,
+                                weight: 700, width: 94, color: colors.text)),
+                        OneLine(small,
+                            style:
+                                AppText.tiny.copyWith(color: colors.textDim)),
+                      ],
+                    ),
                   ),
-                ),
+                  const SizedBox(width: 17),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          TitleText(
+                            ticket.displayTitle,
+                            maxLines: 3,
+                            style: AppText.bodyStrong
+                                .copyWith(color: colors.text),
+                          ),
+                          const SizedBox(height: 1),
+                          Text(
+                            ticket.title.isEmpty
+                                ? openingText(ticket.opening, nowUs: now)
+                                : ticket.placeName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppText.caption
+                                .copyWith(color: colors.textDim),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  SiteMark(ticket.source, size: 34),
+                  const SizedBox(width: 16),
+                ],
               ),
-              const SizedBox(width: 10),
-              SiteMark(ticket.source, size: 34),
-              const SizedBox(width: 16),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

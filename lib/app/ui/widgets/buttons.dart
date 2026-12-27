@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../design/glass.dart';
 import '../design/tokens.dart';
 import 'pressable.dart';
+import 'prose.dart';
 
 enum ButtonKind {
   /// 화면에서 가장 중요한 행동 하나.
@@ -72,10 +73,8 @@ class AppButton extends StatelessWidget {
                 SizedBox(width: compact ? 6 : 8),
               ],
               Flexible(
-                child: Text(
+                child: OneLine(
                   label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: (compact ? AppText.label : AppText.bodyStrong)
                       .copyWith(color: foreground, height: 1.2),
                 ),

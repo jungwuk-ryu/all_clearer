@@ -162,11 +162,15 @@ class Stage {
   /// 사진을 남길 폴더. 비어 있으면 그려지는지만 확인합니다.
   static final String? _out = Platform.environment['SHOT_DIR'];
 
+  /// 기기에서 키운 글자의 배율. `TEXT=1.5`처럼 고릅니다.
+  static final _text = double.parse(Platform.environment['TEXT'] ?? '1');
+
   static Future<Stage> open(
     WidgetTester tester,
     Device device, {
     FakeWorld? world,
     bool dark = false,
+    double? text,
     void Function(FakeWorld world)? setUp,
   }) async {
     await tester.runAsync(() async {
@@ -194,10 +198,11 @@ class Stage {
             state: ui.DisplayFeatureState.postureHalfOpened,
           ),
       ];
-    tester.platformDispatcher.platformBrightnessTestValue =
-        dark ? Brightness.dark : Brightness.light;
+    tester.platformDispatcher
+      ..platformBrightnessTestValue = dark ? Brightness.dark : Brightness.light
+      ..textScaleFactorTestValue = text ?? _text;
     addTearDown(view.reset);
-    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
     final stage = Stage._(tester, fake, device);
     await tester.pumpWidget(stage.frame(AllClearApp(services: fake.services)));
     await stage.run(const Duration(milliseconds: 900));
@@ -272,16 +277,36 @@ class Stage {
   Future<void> openFirstTicket() async {
     final expand = find.bySemanticsLabel('크게 보기');
     if (expand.evaluate().isNotEmpty) return tap(expand);
-    await tapText(world.store.tickets.first.displayTitle);
+    await tap(findWords(world.store.tickets.first.displayTitle));
   }
 
   Future<void> tapText(String text) => tap(find.text(text));
 
   Future<void> tapLabel(String label) => tap(find.bySemanticsLabel(label));
 
+  /// 계기의 이름은 자리에 따라 한 줄도, 두 줄도 됩니다.
+  Future<void> tapGauge(String label) =>
+      tap(find.bySemanticsLabel(RegExp('^$label ')));
+
+  /// 목록이 아닌 화면은 한 장에 다 들어와야 합니다. 밀 것이 남았다면 글이나 버튼이
+  /// 숨었다는 뜻입니다. 기기에서 글자를 키웠을 때만 글을 밀어 읽게 둡니다.
+  void _expectNothingHidden(String name) {
+    if (tester.platformDispatcher.textScaleFactor > 1) return;
+    for (final view in find.byType(SingleChildScrollView).evaluate()) {
+      final part = tester.state<ScrollableState>(find
+          .descendant(
+              of: find.byElementPredicate((e) => e == view),
+              matching: find.byType(Scrollable))
+          .first);
+      expect(part.position.maxScrollExtent, 0,
+          reason: '$name @ ${device.name}: 화면 밖에 숨은 부분');
+    }
+  }
+
   /// 그리다가 넘치거나 던진 오류가 없는지 보고, 필요하면 사진을 남깁니다.
   Future<void> shoot(String name) async {
     expect(tester.takeException(), isNull, reason: '$name @ ${device.name}');
+    _expectNothingHidden(name);
     final out = _out;
     if (out == null) return;
     await tester.runAsync(() async {

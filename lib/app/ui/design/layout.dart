@@ -58,7 +58,7 @@ class AppLayout {
   static bool hasButtons(double inset) =>
       defaultTargetPlatform == TargetPlatform.android && inset >= 40;
 
-  /// 세로가 아주 짧은 창(가로로 든 휴대폰, 닫은 iPhone Duo).
+  /// 세로가 아주 짧은 창. 가로로 든 휴대폰이 이렇습니다.
   bool get isShort => size.height < 560;
 
   static AppLayout of(BuildContext context) {
