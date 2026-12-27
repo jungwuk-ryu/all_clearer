@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -18,15 +17,8 @@ const _notice = '''
 
 void main() {
   testWidgets('공지를 붙여넣어 티켓을 만든다', (tester) async {
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      SystemChannels.platform,
-      (call) async => switch (call.method) {
-        'Clipboard.getData' => {'text': _notice},
-        'Clipboard.hasStrings' => {'value': true},
-        _ => null,
-      },
-    );
     final stage = await Stage.open(tester, Device.current);
+    stage.copy(_notice);
     await stage.tapText('공지 붙여넣기');
     await stage.shoot('50-editor-pasted');
     await tester.drag(find.byType(ListView).last, const Offset(0, -520));

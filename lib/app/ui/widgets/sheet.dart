@@ -175,6 +175,8 @@ Future<bool> confirm(
   required String title,
   required String message,
   required String action,
+  String cancel = '취소',
+  ButtonKind kind = ButtonKind.danger,
 }) async =>
     await showAppSheet<bool>(
       context,
@@ -183,14 +185,14 @@ Future<bool> confirm(
         footer: Row(
           children: [
             Expanded(
-              child: AppButton('취소',
+              child: AppButton(cancel,
                   kind: ButtonKind.neutral,
                   onTap: () => Navigator.pop(context, false)),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: AppButton(action,
-                  kind: ButtonKind.danger,
+                  kind: kind,
                   onTap: () => Navigator.pop(context, true)),
             ),
           ],

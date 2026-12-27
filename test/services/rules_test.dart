@@ -70,6 +70,67 @@ void main() {
           isEmpty);
     });
 
+    test('매일 열리는 티켓은 날마다 되풀이하도록 한 번만 건다', () {
+      final daily = Ticket(
+        id: 'd',
+        title: '매일 예약',
+        source: const StandardSource(),
+        opening: const RepeatOpening(RepeatUnit.day, 20 * 3600),
+        reminders: const {1440, 60, 10},
+      );
+      // 19시 42분: 한 시간 전은 지났으니 내일부터, 10분 전은 오늘부터 울립니다.
+      final plans = planReminders([daily], nowUs: now.epochUs);
+      expect([for (final p in plans) (p.minutes, p.atUs, p.untilUs, p.daily)], [
+        (
+          10,
+          kst(2027, 1, 5, 19, 50).epochUs,
+          kst(2027, 1, 5, 20, 1).epochUs,
+          true
+        ),
+        (
+          60,
+          kst(2027, 1, 6, 19).epochUs,
+          kst(2027, 1, 6, 19, 50).epochUs,
+          true
+        ),
+      ]);
+      // 되풀이되는 알림은 처음 걸 때의 시각을 들고 다니므로 남은 시간을 세지 않습니다.
+      expect(plans.any((p) => p.counts), isFalse);
+    });
+
+    test('매시나 매분 열리는 시계는 알리지 않는다', () {
+      for (final unit in [RepeatUnit.hour, RepeatUnit.minute]) {
+        final ticket = Ticket(
+          id: unit.name,
+          title: '',
+          source: const StandardSource(),
+          opening: RepeatOpening(unit),
+        );
+        expect(planReminders([ticket], nowUs: now.epochUs), isEmpty);
+      }
+    });
+
+    test('떠 있던 알림은 티켓을 지우거나 시각을 고치면 치운다', () {
+      final ticket = _ticket('a', kst(2027, 1, 5, 20), reminders: {60, 10});
+      final shown = [
+        for (final p in planReminders([ticket],
+            nowUs: kst(2027, 1, 5, 12).epochUs))
+          p.id,
+      ];
+      expect(shown.toSet(), hasLength(2));
+      Set<int> fine(List<Ticket> tickets, [DateTime? at]) =>
+          shownReminders(tickets, nowUs: (at ?? now).epochUs);
+      expect(fine([ticket]), containsAll(shown));
+      expect(fine([ticket], kst(2027, 1, 5, 20, 0, 30)), containsAll(shown),
+          reason: '열린 뒤 1분까지는 그대로');
+      expect(fine(const []), isEmpty, reason: '지운 티켓');
+      final moved =
+          ticket.copyWith(opening: OnceOpening.at(kst(2027, 1, 5, 21)));
+      expect(fine([moved]).intersection(shown.toSet()), isEmpty);
+      final fewer = ticket.copyWith(reminders: {10});
+      expect(fine([fewer]).intersection(shown.toSet()), hasLength(1));
+    });
+
     test('iOS가 받아 주는 64개를 넘지 않는다', () {
       final many = [
         for (var i = 0; i < 40; i++)
@@ -110,8 +171,22 @@ void main() {
       expect(allowed(const [], busy: true), isFalse);
     });
 
-    test('되풀이되는 시계는 오픈으로 치지 않는다', () {
+    test('매시 열리는 시계는 오픈으로 치지 않는다', () {
       expect(allowed(const [_clock]), isTrue);
+    });
+
+    test('매일 열리는 티켓도 앞뒤 30분은 조용하다', () {
+      Ticket daily(int hour, int minute) => Ticket(
+            id: 'd',
+            title: '매일',
+            source: const StandardSource(),
+            opening:
+                RepeatOpening(RepeatUnit.day, hour * 3600 + minute * 60),
+          );
+      expect(allowed([daily(20, 0)]), isFalse);
+      expect(allowed([daily(19, 20)]), isFalse);
+      expect(allowed([daily(20, 13)]), isTrue);
+      expect(allowed([daily(19, 10)]), isTrue);
     });
   });
 

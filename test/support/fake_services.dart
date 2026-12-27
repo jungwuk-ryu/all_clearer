@@ -160,8 +160,33 @@ class FakeAds implements AdService {
 }
 
 class FakeReminders extends Reminders {
+  /// 기기가 알림을 어떻게 다루는지.
+  ReminderAccess access = ReminderAccess.ready;
+
+  int asked = 0;
+  int askedExact = 0;
+  int openedSettings = 0;
+
   @override
   Future<void> start() async {}
+
+  @override
+  Future<ReminderAccess> check() async => access;
+
+  @override
+  Future<ReminderAccess> request() async {
+    asked++;
+    return access;
+  }
+
+  @override
+  Future<ReminderAccess> requestExact() async {
+    askedExact++;
+    return access = ReminderAccess.ready;
+  }
+
+  @override
+  Future<void> openSettings() async => openedSettings++;
 }
 
 /// 서버도 표준시도 [epochUs]만큼 앞서 있는 가짜 세상.
@@ -249,6 +274,7 @@ class FakeWorld {
 
   FakePip get pip => services.pip as FakePip;
   FakePages get pages => services.pages as FakePages;
+  FakeReminders get reminders => services.reminders as FakeReminders;
   FakeSound get sound => services.cues.sound as FakeSound;
   AppStore get store => services.store;
 

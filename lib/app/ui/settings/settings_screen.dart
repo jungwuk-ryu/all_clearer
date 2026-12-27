@@ -12,7 +12,6 @@ import '../../services/services.dart';
 import '../design/app_icons.dart';
 import '../design/system_bars.dart';
 import '../design/tokens.dart';
-import '../editor/ticket_editor.dart';
 import '../format.dart';
 import '../live/options_sheet.dart';
 import '../live/sync_sheet.dart';
@@ -24,6 +23,7 @@ import '../widgets/controls.dart';
 import '../widgets/sheet.dart';
 import '../widgets/surfaces.dart';
 import 'connection_screen.dart';
+import 'reminder_rows.dart';
 import 'signal_rows.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -142,28 +142,7 @@ class SettingsScreen extends StatelessWidget {
                 if (Reminders.isSupported) ...[
                   const SizedBox(height: 26),
                   const SectionTitle('알림'),
-                  RowGroup(
-                    children: [
-                      ListRow(
-                        title: '새 티켓의 기본 알림',
-                        subtitle: settings.reminders.isEmpty
-                            ? '받지 않음'
-                            : ([...settings.reminders]
-                                  ..sort((a, b) => b.compareTo(a)))
-                                .map((m) => '${reminderLabel(m)} 전')
-                                .join(', '),
-                        showCaret: true,
-                        onTap: () => showAppSheet<void>(
-                          context,
-                          builder: (_) => ReminderSheet(
-                            value: settings.reminders,
-                            onChanged: (v) => store.settings =
-                                store.settings.copyWith(reminders: v),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                  ReminderRows(services: services),
                 ],
                 const SizedBox(height: 26),
                 const SectionTitle('정보'),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
@@ -15,6 +16,7 @@ import '../../services/services.dart';
 import '../design/app_icons.dart';
 import '../design/tokens.dart';
 import '../live/golden_sheet.dart';
+import '../settings/reminder_rows.dart';
 import '../widgets/buttons.dart';
 import '../widgets/controls.dart';
 import '../widgets/pressable.dart';
@@ -36,7 +38,6 @@ class TicketEditor extends StatefulWidget {
     this.ticket,
     this.draft,
     this.source,
-    this.pasted,
     this.pasteNow = false,
   });
 
@@ -49,9 +50,6 @@ class TicketEditor extends StatefulWidget {
   final Ticket? draft;
   final TimeSource? source;
 
-  /// 미리 붙여넣은 공지.
-  final String? pasted;
-
   /// 열리자마자 클립보드를 읽습니다.
   final bool pasteNow;
 
@@ -60,22 +58,29 @@ class TicketEditor extends StatefulWidget {
     Ticket? ticket,
     Ticket? draft,
     TimeSource? source,
-    String? pasted,
     bool pasteNow = false,
-  }) =>
-      showAppSheet<Ticket>(
-        context,
-        full: true,
-        typing: true,
-        builder: (_) => TicketEditor(
-          services: AppScope.of(context),
-          ticket: ticket,
-          draft: draft,
-          source: source,
-          pasted: pasted,
-          pasteNow: pasteNow,
-        ),
-      );
+  }) async {
+    final services = AppScope.of(context);
+    final saved = await showAppSheet<Ticket>(
+      context,
+      full: true,
+      typing: true,
+      builder: (_) => TicketEditor(
+        services: services,
+        ticket: ticket,
+        draft: draft,
+        source: source,
+        pasteNow: pasteNow,
+      ),
+    );
+    if (saved != null &&
+        saved.reminders.isNotEmpty &&
+        saved.opening.remindable &&
+        context.mounted) {
+      unawaited(askForReminders(context, services));
+    }
+    return saved;
+  }
 
   @override
   State<TicketEditor> createState() => _TicketEditorState();
@@ -105,7 +110,12 @@ class _TicketEditorState extends State<TicketEditor> {
   late Set<int> _reminders = widget.services.store.settings.reminders;
 
   List<NoticeOpening> _found = const [];
-  bool _guessed = false;
+
+  /// 붙여넣은 글에서 오픈 시각까지 찾았는지.
+  bool _filled = false;
+
+  /// 시각을 믿기 어려운 까닭. 손으로 고르면 사라집니다.
+  String? _doubt;
   bool _captcha = false;
   bool _typing = false;
 
@@ -131,7 +141,6 @@ class _TicketEditorState extends State<TicketEditor> {
           _time = r.second;
       }
     }
-    if (widget.pasted != null) _read(widget.pasted!);
     if (widget.pasteNow) _paste();
   }
 
@@ -150,6 +159,13 @@ class _TicketEditorState extends State<TicketEditor> {
   }
 
   DateTime get _instant => _date.add(Duration(seconds: _time));
+
+  Opening get _opening {
+    final every = _every;
+    return every == null
+        ? OnceOpening.at(_instant)
+        : RepeatOpening(every, _time % every.seconds);
+  }
 
   bool get _past => _every == null && _instant.epochUs <= _nowUs;
 
@@ -176,50 +192,69 @@ class _TicketEditorState extends State<TicketEditor> {
   }
 
   void _apply(String text) {
-    var ok = false;
-    setState(() => ok = _read(text));
-    if (ok) {
+    final notice = parseNotice(text, now: instantOf(_nowUs));
+    // 시각도 예매처도 없으면 공지가 아닙니다. 엉뚱한 글로 칸을 채우지 않습니다.
+    final useful = notice.hasTime || notice.source != null;
+    setState(() {
+      _typing = !useful;
+      if (useful) _fill(notice);
+    });
+    if (notice.hasTime) {
       HapticFeedback.lightImpact();
       return;
     }
-    setState(() => _typing = true);
-    showToast(context, '글에서 오픈 시각을 찾지 못했어요',
-        icon: AppIcons.warningCircleFill);
+    showToast(
+      context,
+      useful ? '오픈 시각은 글에 없어요. 직접 골라 주세요.' : '글에서 오픈 시각을 찾지 못했어요',
+      icon: AppIcons.warningCircleFill,
+    );
   }
 
-  /// 공지를 읽어 칸을 채웁니다. 하나도 찾지 못하면 false.
-  bool _read(String text) {
-    final notice = parseNotice(text, now: instantOf(_nowUs));
-    if (notice.isEmpty) return false;
+  /// 공지에서 읽은 것으로 칸을 채웁니다.
+  void _fill(Notice notice) {
     if (notice.title != null) _title.text = notice.title!;
     if (notice.source != null) {
       _source = notice.source;
       _style = notice.site?.style ?? _style;
+      _url = notice.url?.toString();
     }
     _category = notice.category ?? _category;
-    if (notice.url != null) _url = '${notice.url}';
     _captcha = notice.captcha;
+    _filled = notice.hasTime;
     _found = notice.openings.take(4).toList();
-    if (_found.isNotEmpty) _choose(_found.first);
-    _typing = false;
-    return true;
+    if (_found.isNotEmpty) {
+      _choose(_found.first);
+    } else if (notice.repeat case final repeat?) {
+      _every = repeat.unit;
+      _time = repeat.second;
+      _doubt = notice.repeatGuessed ? _guessedHalf : null;
+    }
   }
+
+  static const _guessedHalf = '공지에 오전·오후나 연도가 없어 짐작했어요. 맞는지 확인해 주세요.';
 
   void _choose(NoticeOpening opening) {
     _setInstant(opening.at);
-    _guessed = opening.guessed;
+    _doubt = opening.doubtful
+        ? '오픈이 아니라 공연이나 마감 시각 같아요. 맞는지 확인해 주세요.'
+        : opening.guessed
+            ? _guessedHalf
+            : null;
   }
+
+  /// 손으로 고른 시각은 의심하지 않습니다.
+  void _pickTime(VoidCallback change) => setState(() {
+        change();
+        _doubt = null;
+      });
 
   // ── 저장 ──
 
-  Future<void> _save() async {
+  void _save() {
     final source = _source;
     if (source == null) return;
     final services = widget.services;
-    final every = _every;
-    final opening = every == null
-        ? OnceOpening.at(_instant)
-        : RepeatOpening(every, _time % every.seconds);
+    final opening = _opening;
     final base = widget.ticket ??
         widget.draft ??
         Ticket(
@@ -243,10 +278,6 @@ class _TicketEditorState extends State<TicketEditor> {
     services.store.saveTicket(ticket);
     if (source is SiteSource) services.store.touchSite(source);
     Navigator.pop(context, ticket);
-    if (_isNew && _reminders.isNotEmpty) {
-      await services.reminders.requestPermission();
-      services.reminders.sync(services.store.tickets);
-    }
   }
 
   @override
@@ -291,20 +322,15 @@ class _TicketEditorState extends State<TicketEditor> {
             RepeatUnit.hour: '매시',
             RepeatUnit.minute: '매분',
           },
-          onChanged: (v) => setState(() {
-            _every = v;
-            if (v != null && v != RepeatUnit.day) _time %= v.seconds;
-          }),
+          // 고른 시각은 그대로 둡니다. 되풀이될 때 필요 없는 부분은 저장할 때 뗍니다.
+          onChanged: (v) => setState(() => _every = v),
         ),
         const SizedBox(height: 14),
         if (_every == null) ...[
           DateStrip(
             today: _today,
             selected: _date,
-            onChanged: (d) => setState(() {
-              _date = d;
-              _guessed = false;
-            }),
+            onChanged: (d) => _pickTime(() => _date = d),
           ),
           const SizedBox(height: 12),
         ],
@@ -323,10 +349,7 @@ class _TicketEditorState extends State<TicketEditor> {
                       '${two(hour)}:00',
                       digits: true,
                       selected: _time == hour * 3600,
-                      onTap: () => setState(() {
-                        _time = hour * 3600;
-                        _guessed = false;
-                      }),
+                      onTap: () => _pickTime(() => _time = hour * 3600),
                     ),
                   ),
               ],
@@ -335,22 +358,20 @@ class _TicketEditorState extends State<TicketEditor> {
           const SizedBox(height: 10),
         ],
         TimeWheel(
+          key: ValueKey(_every),
           seconds: _time,
           parts: switch (_every) {
             RepeatUnit.hour => const [WheelPart.minute, WheelPart.second],
             RepeatUnit.minute => const [WheelPart.second],
             _ => WheelPart.values,
           },
-          onChanged: (s) => setState(() {
-            _time = s;
-            _guessed = false;
-          }),
+          onChanged: (s) => _pickTime(() => _time = s),
         ),
-        if (_guessed)
+        if (_doubt case final doubt?)
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Prose(
-              '공지에 오전·오후나 연도가 없어 짐작했어요. 맞는지 확인해 주세요.',
+              doubt,
               textAlign: TextAlign.center,
               style: AppText.caption.copyWith(color: colors.warn),
             ),
@@ -403,7 +424,7 @@ class _TicketEditorState extends State<TicketEditor> {
         ),
       );
     }
-    if (_found.length == 1) {
+    if (_filled) {
       return Panel(
         color: colors.ready.withValues(alpha: .12),
         padding: const EdgeInsets.fromLTRB(16, 13, 10, 13),
@@ -586,11 +607,6 @@ class _TicketEditorState extends State<TicketEditor> {
 
   Widget _details(AppColors colors) {
     final style = _style ?? _site?.style ?? Ticket.defaultStyle;
-    String remind() => _reminders.isEmpty
-        ? '받지 않음'
-        : ([..._reminders]..sort((a, b) => b.compareTo(a)))
-            .map((m) => '${reminderLabel(m)} 전')
-            .join(', ');
     return RowGroup(
       children: [
         ListRow(
@@ -623,10 +639,10 @@ class _TicketEditorState extends State<TicketEditor> {
             ),
           ),
         ),
-        if (Reminders.isSupported)
+        if (Reminders.isSupported && _opening.remindable)
           ListRow(
             title: '알림',
-            subtitle: remind(),
+            subtitle: remindersText(_reminders),
             showCaret: true,
             onTap: () => showAppSheet<void>(
               context,
@@ -654,51 +670,6 @@ class _TicketEditorState extends State<TicketEditor> {
       ],
     );
   }
-}
-
-/// 몇 분 전에 알릴지 고릅니다.
-class ReminderSheet extends StatefulWidget {
-  const ReminderSheet(
-      {super.key, required this.value, required this.onChanged});
-
-  final Set<int> value;
-  final ValueChanged<Set<int>> onChanged;
-
-  @override
-  State<ReminderSheet> createState() => _ReminderSheetState();
-}
-
-class _ReminderSheetState extends State<ReminderSheet> {
-  late Set<int> _value = widget.value;
-
-  @override
-  Widget build(BuildContext context) => SheetScaffold(
-        title: '알림',
-        children: [
-          Prose(
-            '여러 개를 골라도 돼요. 알림을 누르면 바로 라이브 화면이 열려요.',
-            style: AppText.body.copyWith(color: AppColors.of(context).textDim),
-          ),
-          const SizedBox(height: 16),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final minutes in const [3, 5, 10, 30, 60, 1440])
-                ChoicePill(
-                  '${reminderLabel(minutes)} 전',
-                  selected: _value.contains(minutes),
-                  onTap: () {
-                    setState(() => _value = _value.contains(minutes)
-                        ? ({..._value}..remove(minutes))
-                        : {..._value, minutes});
-                    widget.onChanged(_value);
-                  },
-                ),
-            ],
-          ),
-        ],
-      );
 }
 
 class _UrlSheet extends StatefulWidget {

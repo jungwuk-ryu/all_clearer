@@ -1,6 +1,10 @@
 import 'package:allclearer/app/core/parse/notice_parser.dart';
+import 'package:allclearer/app/core/time/time_source.dart';
 import 'package:allclearer/app/core/timing/kst.dart';
+import 'package:allclearer/app/core/timing/opening.dart';
 import 'package:allclearer/app/data/sites.dart';
+import 'package:allclearer/app/data/ticket.dart';
+import 'package:allclearer/app/ui/format.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -100,7 +104,7 @@ KBO 개막전 예매 일정
   test('목록에 없는 사이트도 주소로 알아본다', () {
     final n = parse('예매 오픈 1월 8일 20:00 https://booking.example.co.kr/event/3');
     expect(n.site, isNull);
-    expect(n.source!.host, 'booking.example.co.kr');
+    expect(n.source, SiteSource('booking.example.co.kr'));
   });
 
   test('이메일 주소나 가격을 사이트·날짜로 착각하지 않는다', () {
@@ -150,6 +154,131 @@ KBO 개막전 예매 일정
     expect(captcha('예매 시 보안 문자 입력 단계가 추가됩니다'), isTrue);
     expect(captcha('장소: 올림픽홀'), isFalse);
     expect(captcha('본 공연은 안심예매 서비스가 적용되지 않습니다.'), isFalse);
+  });
+
+  group('어디서 파는지', () {
+    const when = '별빛밴드 겨울 콘서트\n티켓 오픈: 1월 8일(금) 오후 8시\n';
+    void sells(String text, String? site, [String? url]) {
+      final n = parse('$when$text');
+      expect((n.site?.name, n.url?.toString()), (site, url), reason: text);
+    }
+
+    test('팬클럽이나 SNS의 주소를 예매 페이지로 삼지 않는다', () {
+      sells('예매처: 멜론티켓\n공식 인스타그램 https://www.instagram.com/byeolbit',
+          '멜론티켓');
+      sells('예매처 : 멜론티켓\n팬클럽 선예매 인증: https://weverse.io/byeolbit/notice/1',
+          '멜론티켓');
+      sells('팬클럽 선예매 대상: 위버스 멤버십 https://weverse.io/byeolbit\n멜론티켓에서 만나요',
+          '멜론티켓');
+      sells('멤버십 인증\nhttps://forms.gle/abcd\n\n예매처\nYES24', 'YES24 티켓');
+      sells('팬카페 https://cafe.naver.com/byeolbit\n(인터파크 단독판매)', 'NOL 티켓');
+      sells('기획사 홈페이지 https://www.byeolbit-ent.co.kr\n예매처: 티켓링크', '티켓링크');
+    });
+
+    test('예매 주소가 있으면 그 공연의 페이지를 고른다', () {
+      const page = 'https://ticket.melon.com/performance/index.htm?prodId=1';
+      sells('공식 채널 https://weverse.io/byeolbit\n예매: $page', '멜론티켓', page);
+      sells('멜론티켓 https://ticket.melon.com\n상세 $page', '멜론티켓', page);
+      sells('▶ 팬클럽 인증 바로가기\nhttps://ticket.melon.com/fanclub\n'
+          '▶ 예매하기\n$page', '멜론티켓', page);
+      sells('자세한 내용은 $page에서 확인하세요.', '멜론티켓', page);
+      sells('($page).', '멜론티켓', page);
+    });
+
+    test('목록에 없는 곳이라도 예매처라고 적혀 있으면 그곳이다', () {
+      final n = parse('$when예매처: 부산문화회관 https://www.bscc.or.kr/show/3\n'
+          '문의: 인터파크 1544-0000');
+      expect(n.source, SiteSource('www.bscc.or.kr'));
+      expect('${n.url}', 'https://www.bscc.or.kr/show/3');
+    });
+
+    test('여러 곳에서 팔면 먼저 적힌 곳', () {
+      sells('예매처: YES24, 멜론티켓, NOL 티켓', 'YES24 티켓');
+      sells('■ 예매처\n멜론티켓\nYES24', '멜론티켓');
+    });
+
+    test('다른 말 속에 섞인 이름에 속지 않는다', () {
+      const yes = 'https://ticket.yes24.com/Perf/12345';
+      sells('티켓 링크: $yes', 'YES24 티켓', yes);
+      sells('주최: Byeol Technology', null);
+      sells('좌석은 이 구역에서 고르세요', null);
+      sells('NOL 월드 (해외 관객용)', 'NOL 월드');
+      expect(parse('https://www.instagram.com/p/abc').isEmpty, isTrue);
+    });
+  });
+
+  group('보낸 티켓을 붙여넣으면 같은 티켓이 된다', () {
+    void roundTrip(Opening opening, {TimeSource? source}) {
+      final ticket = Ticket(
+        id: 't',
+        title: '별빛밴드 겨울 콘서트',
+        source: source ?? SiteSource('ticket.melon.com'),
+        opening: opening,
+      );
+      final n = parse(shareText(ticket));
+      expect(n.title, ticket.title);
+      expect(n.source, ticket.source);
+      expect(
+          n.repeat ?? OnceOpening.at(n.openings.first.at), ticket.opening);
+      expect(n.repeatGuessed, isFalse);
+    }
+
+    test('한 번', () {
+      roundTrip(OnceOpening.at(kst(2027, 1, 8, 20)));
+      roundTrip(OnceOpening.at(kst(2027, 1, 8, 9, 59, 30)));
+      roundTrip(OnceOpening.at(kst(2027, 1, 9)),
+          source: SiteSource('booking.example.co.kr'));
+    });
+
+    test('되풀이', () {
+      for (final (unit, second) in [
+        (RepeatUnit.day, 10 * 3600),
+        (RepeatUnit.day, 20 * 3600 + 30 * 60 + 15),
+        (RepeatUnit.day, 0),
+        (RepeatUnit.hour, 0),
+        (RepeatUnit.hour, 30 * 60),
+        (RepeatUnit.hour, 5 * 60 + 7),
+        (RepeatUnit.minute, 0),
+        (RepeatUnit.minute, 45),
+      ]) {
+        roundTrip(RepeatOpening(unit, second));
+      }
+      roundTrip(RepeatOpening.onTheHour, source: const StandardSource());
+    });
+  });
+
+  test('되풀이되는 오픈은 날짜가 없을 때만 고른다', () {
+    expect(parse('선착순 쿠폰 매일 오전 10시 오픈').repeat,
+        const RepeatOpening(RepeatUnit.day, 10 * 3600));
+    expect(parse('선착순 쿠폰 매일 10시 오픈').repeatGuessed, isTrue);
+    expect(parse('고객센터 문의: 매일 10:00~18:00').repeat, isNull);
+    expect(parse('티켓 오픈 1월 8일 오후 8시\n현장 판매는 매일 10:00').repeat, isNull);
+  });
+
+  test('공연 날짜뿐이면 오픈인지 의심스럽다고 알린다', () {
+    expect(parse('공연일시 : 2027년 2월 20일(토) 오후 6시').openings.single.doubtful,
+        isTrue);
+    expect(parse('1월 8일 오후 8시').openings.single.doubtful, isFalse);
+  });
+
+  test('아무리 길거나 이상한 글도 금방 읽는다', () {
+    for (final text in [
+      'a' * 60000,
+      '-' * 60000,
+      'a.' * 30000,
+      '1/1 1:00 ' * 7000,
+      '멜론티켓' * 15000,
+      '가' * 60000,
+      '예매 ' * 20000,
+      'https://ticket.melon.com/' * 2400,
+      '1/1 1:00\n' * 7000,
+    ]) {
+      final watch = Stopwatch()..start();
+      parse(text);
+      printOnFailure('${text.substring(0, 12)}: ${watch.elapsedMilliseconds}ms');
+      expect(watch.elapsedMilliseconds, lessThan(1500),
+          reason: text.substring(0, 12));
+    }
   });
 
   test('빈 글은 빈 결과', () {

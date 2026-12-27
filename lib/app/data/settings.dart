@@ -37,6 +37,7 @@ class Settings {
     this.autoPip = true,
     this.rehearseCaptcha = false,
     this.onboarded = false,
+    this.exactAsked = false,
   });
 
   final ThemeChoice theme;
@@ -65,6 +66,9 @@ class Settings {
   final bool rehearseCaptcha;
   final bool onboarded;
 
+  /// 제시간에 알리게 해 달라고 이미 부탁했는지. 거절한 사람에게 되묻지 않습니다.
+  final bool exactAsked;
+
   Settings copyWith({
     ThemeChoice? theme,
     bool? sound,
@@ -79,6 +83,7 @@ class Settings {
     bool? autoPip,
     bool? rehearseCaptcha,
     bool? onboarded,
+    bool? exactAsked,
   }) =>
       Settings(
         theme: theme ?? this.theme,
@@ -94,6 +99,7 @@ class Settings {
         autoPip: autoPip ?? this.autoPip,
         rehearseCaptcha: rehearseCaptcha ?? this.rehearseCaptcha,
         onboarded: onboarded ?? this.onboarded,
+        exactAsked: exactAsked ?? this.exactAsked,
       );
 
   Map<String, dynamic> toJson() => {
@@ -110,6 +116,7 @@ class Settings {
         'autoPip': autoPip,
         'rehearseCaptcha': rehearseCaptcha,
         'onboarded': onboarded,
+        'exactAsked': exactAsked,
       };
 
   static Settings fromJson(Object? json) {
@@ -134,6 +141,7 @@ class Settings {
       autoPip: flag('autoPip', d.autoPip),
       rehearseCaptcha: flag('rehearseCaptcha', d.rehearseCaptcha),
       onboarded: flag('onboarded', d.onboarded),
+      exactAsked: flag('exactAsked', d.exactAsked),
     );
   }
 }

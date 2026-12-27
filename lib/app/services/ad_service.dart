@@ -23,6 +23,9 @@ class AdService {
   /// 오픈 30분 전부터는 어떤 광고도 띄우지 않습니다.
   static const quietBefore = Duration(minutes: 30);
 
+  /// 이보다 늦게 도착한 광고는 버립니다. 그때쯤이면 이미 무언가를 하는 중입니다.
+  static const tooLate = Duration(seconds: 5);
+
   /// 광고를 띄워도 되는지.
   static bool canShow({
     required List<Ticket> tickets,
@@ -33,7 +36,8 @@ class AdService {
   }) {
     if (firstLaunch || fromReminder || busy) return false;
     for (final ticket in tickets) {
-      if (ticket.opening.repeats) continue;
+      // 매시나 매분 열리는 시계까지 치면 광고를 띄울 틈이 없습니다.
+      if (!ticket.opening.remindable) continue;
       // 막 열린 티켓도 아직 싸우는 중일 수 있습니다.
       final next = ticket.opening.nextUs(nowUs - quietBefore.inMicroseconds);
       if (next == null) continue;
@@ -51,12 +55,13 @@ class AdService {
         await MobileAds.instance.initialize();
         _initialized = true;
       }
+      final waited = Stopwatch()..start();
       await AppOpenAd.load(
         adUnitId: _unitIds.getAppOpenAdId(),
         request: const AdRequest(),
         adLoadCallback: AppOpenAdLoadCallback(
           onAdLoaded: (ad) {
-            if (stillOk()) {
+            if (waited.elapsed < tooLate && stillOk()) {
               ad.show();
             } else {
               ad.dispose();

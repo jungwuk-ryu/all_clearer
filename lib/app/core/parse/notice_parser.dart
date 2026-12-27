@@ -1,6 +1,9 @@
+import 'dart:math' as math;
+
 import '../../data/sites.dart';
 import '../time/time_source.dart';
 import '../timing/kst.dart';
+import '../timing/opening.dart';
 
 /// 공지에서 찾아낸 오픈 시각 하나.
 class NoticeOpening {
@@ -19,12 +22,17 @@ class NoticeOpening {
   /// 오전·오후나 연도를 짐작으로 채웠는지. 화면에서 한 번 더 확인을 부탁합니다.
   final bool guessed;
   final int score;
+
+  /// 공연 날짜나 마감처럼 보이지만 이것밖에 없어서 남겨 둔 시각.
+  bool get doubtful => score < 0;
 }
 
 /// 공지 한 편을 해석한 결과.
 class Notice {
   const Notice({
     required this.openings,
+    this.repeat,
+    this.repeatGuessed = false,
     this.title,
     this.site,
     this.source,
@@ -37,7 +45,9 @@ class Notice {
   final Site? site;
 
   /// 목록에 없는 곳이라도 주소가 있으면 채워집니다.
-  final SiteSource? source;
+  final TimeSource? source;
+
+  /// 예매할 곳의 주소. 팬클럽이나 SNS의 주소는 담지 않습니다.
   final Uri? url;
   final TicketCategory? category;
 
@@ -48,21 +58,35 @@ class Notice {
   /// 오픈으로 보이는 시각들. 앞에 있을수록 확실합니다.
   final List<NoticeOpening> openings;
 
-  bool get isEmpty => openings.isEmpty && title == null && source == null;
+  /// `매일 10:00`처럼 되풀이되는 오픈. 날짜가 적힌 오픈이 없을 때만 채웁니다.
+  final RepeatOpening? repeat;
+
+  /// 되풀이되는 시각의 오전·오후를 짐작했는지.
+  final bool repeatGuessed;
+
+  bool get hasTime => openings.isNotEmpty || repeat != null;
+
+  bool get isEmpty => !hasTime && title == null && source == null;
 }
+
+/// 공지 한 편은 길어도 이 안에 다 들어옵니다.
+const _longest = 20000;
+
+/// 한 편에서 살펴볼 시각의 수.
+const _mostTimes = 80;
 
 /// 예매 공지를 통째로 붙여넣으면 제목·예매처·오픈 시각을 찾아냅니다.
 ///
 /// 공지에는 오픈 시각 말고도 공연 날짜, 예매 마감, 취소 기한 같은 날짜가 잔뜩 섞여
 /// 있습니다. 날짜를 모두 뽑은 뒤 주변에 적힌 말을 보고 점수를 매겨 고릅니다.
 Notice parseNotice(String raw, {required DateTime now}) {
-  final text = _normalize(raw);
+  final text = _normalize(
+      raw.length > _longest ? raw.substring(0, _longest) : raw);
   final lines = text.split('\n').map((l) => l.trim()).toList();
 
-  final url = _findUrl(text);
-  final site = (url == null ? null : siteForHost(url.host)) ?? _findSite(text);
-  final source =
-      site?.source ?? (url == null ? null : SiteSource.tryParse('$url'));
+  final category = _findCategory(text);
+  final seller = _findSeller(text, lines, category);
+  final site = seller?.site;
 
   final found = <NoticeOpening>[];
   _Date? carried;
@@ -70,9 +94,10 @@ Notice parseNotice(String raw, {required DateTime now}) {
   for (var i = 0; i < lines.length; i++) {
     final line = lines[i];
     if (line.isEmpty) continue;
+    if (found.length >= _mostTimes) break;
     final dates = _findDates(line, now);
     final times = _findTimes(line);
-    for (final time in times) {
+    for (final time in times.take(_mostTimes)) {
       // 시각 바로 앞에 적힌 날짜가 짝입니다. 없으면 바로 윗줄의 날짜를 씁니다.
       _Date? date;
       for (final d in dates) {
@@ -120,15 +145,66 @@ Notice parseNotice(String raw, {required DateTime now}) {
     openings.removeWhere((o) => o.score <= 0);
   }
 
+  final repeat = openings.isEmpty ? _findRepeat(lines) : null;
+
   return Notice(
     title: _findTitle(lines, site),
     site: site,
-    source: source,
-    url: url,
-    category: _findCategory(text) ?? site?.category,
+    source: seller?.source ?? _findClock(lines),
+    url: seller?.url,
+    category: category ?? site?.category,
     captcha: _captcha.hasMatch(text),
     openings: openings.take(6).toList(),
+    repeat: repeat?.opening,
+    repeatGuessed: repeat?.guessed ?? false,
   );
+}
+
+/// `매일 오전 10시`, `매시 정각`, `매분 0초`처럼 되풀이되는 오픈.
+({RepeatOpening opening, bool guessed})? _findRepeat(List<String> lines) {
+  for (final line in lines) {
+    if (_otherWords.hasMatch(line)) continue;
+    if (_everyMinute.firstMatch(line) case final m?) {
+      final second = int.parse(m.group(1)!);
+      if (second > 59) continue;
+      return (opening: RepeatOpening(RepeatUnit.minute, second), guessed: false);
+    }
+    if (_everyHour.firstMatch(line) case final m?) {
+      final minute = int.parse(m.group(1) ?? '0');
+      final second = int.parse(m.group(2) ?? '0');
+      if (minute > 59 || second > 59) continue;
+      return (
+        opening: RepeatOpening(RepeatUnit.hour, minute * 60 + second),
+        guessed: false,
+      );
+    }
+    final daily = line.indexOf('매일');
+    if (daily < 0) continue;
+    final time = _findTimes(line).where((t) => t.start > daily).firstOrNull;
+    if (time == null) continue;
+    return (
+      opening: RepeatOpening(
+          RepeatUnit.day,
+          (time.hour * 3600 + time.minute * 60 + time.second) %
+              RepeatUnit.day.seconds),
+      guessed: time.guessed,
+    );
+  }
+  return null;
+}
+
+final _everyMinute = RegExp(r'매\s*분\s*(\d{1,2})\s*초');
+final _everyHour = RegExp(
+    r'매\s*시(?:간)?\s*(?:정각|(\d{1,2})\s*분(?:\s*(\d{1,2})\s*초)?)');
+
+/// 예매처 대신 시계를 적어 보낸 티켓.
+TimeSource? _findClock(List<String> lines) {
+  for (final line in lines) {
+    if (!line.startsWith('예매처')) continue;
+    if (line.endsWith('표준시')) return const StandardSource();
+    if (line.endsWith('기기 시계')) return const DeviceSource();
+  }
+  return null;
 }
 
 final _captcha = RegExp(
@@ -154,41 +230,198 @@ String _normalize(String raw) {
 
 // ── 주소와 예매처 ─────────────────────────────────────────────
 
+// 낱말의 처음에서만 찾습니다. 띄어쓰기 없는 긴 글에서 글자마다 다시 훑으면 몇 초가
+// 걸립니다.
 final _urlPattern = RegExp(
-    r'''(https?://[^\s<>"'）)\]]+)|((?:[a-z0-9-]+\.)+(?:com|co\.kr|kr|net|io|jp|org)(?:/[^\s<>"'）)\]]*)?)''',
+    r'''(https?://[^\s<>"'）)\]]+)|(?<![a-z0-9.\-])((?:[a-z0-9-]+\.)+(?:com|co\.kr|kr|net|io|jp|org)(?![a-z0-9-])(?:/[^\s<>"'）)\]]*)?)''',
     caseSensitive: false);
 
-Uri? _findUrl(String text) {
-  Uri? first;
-  for (final m in _urlPattern.allMatches(text)) {
-    var found = m.group(0)!;
+/// 주소 뒤에 붙은 문장 부호와 토씨.
+final _urlTail =
+    RegExp(r'[.,;:!?~·]+$|(?<=[\x21-\x7E])(에서|으로|에|로|을|를|은|는|이|가|와|과)$');
+
+/// 예매하는 곳일 수 없는 주소. 소식을 전하거나, 글을 받거나, 다른 곳으로 넘겨줍니다.
+const _elsewhere = [
+  'instagram.com', 'twitter.com', 'x.com', 't.co', 'facebook.com', 'fb.com',
+  'youtube.com', 'youtu.be', 'tiktok.com', 'threads.net', 'threads.com', //
+  'kakao.com', 'cafe.naver.com', 'blog.naver.com', 'post.naver.com',
+  'form.naver.com', 'cafe.daum.net', 'band.us', 'discord.gg', 'notion.site',
+  'forms.gle', 'docs.google.com', 'maps.app.goo.gl', 'goo.gl', 'naver.me',
+  'linktr.ee', 'litt.ly', 'bit.ly', 'me2.do', 'vo.la', 'han.gl', 'buly.kr',
+];
+
+Iterable<Uri> _linksIn(String line) sync* {
+  for (final m in _urlPattern.allMatches(line)) {
     // 이메일 주소의 뒷부분은 사이트가 아닙니다.
-    if (m.start > 0 && text[m.start - 1] == '@') continue;
-    if (!found.startsWith('http')) found = 'https://$found';
+    if (m.start > 0 && line[m.start - 1] == '@') continue;
+    var found = m.group(0)!.replaceFirst(_urlTail, '');
+    if (!found.toLowerCase().startsWith('http')) found = 'https://$found';
     final uri = Uri.tryParse(found);
     if (uri == null || !uri.host.contains('.')) continue;
-    if (siteForHost(uri.host) != null) return uri;
-    first ??= uri;
+    if (_elsewhere.any((h) => uri.host == h || uri.host.endsWith('.$h'))) {
+      continue;
+    }
+    yield uri;
   }
-  return first;
 }
 
-Site? _findSite(String text) {
-  final flat = text.replaceAll(' ', '').toLowerCase();
-  Site? best;
-  var bestAt = 1 << 30;
-  for (final site in sites) {
-    for (final name in [site.name, ...site.aliases]) {
-      final key = name.replaceAll(' ', '').toLowerCase();
-      if (key.length < 3 && !RegExp(r'[가-힣]{2}').hasMatch(key)) continue;
-      final at = flat.indexOf(key);
-      if (at >= 0 && at < bestAt) {
-        best = site;
-        bestAt = at;
-      }
-    }
+/// 글에서 예매처를 알아보는 이름들. `NOL 티켓`과 `NOL티켓`은 같은 이름입니다.
+final _siteNames = <(Site, RegExp)>[
+  for (final site in sites)
+    for (final name in {site.name, ...site.aliases})
+      if (name.length > 2 || RegExp(r'[가-힣]{2}').hasMatch(name))
+        (site, _nameIn(name)),
+];
+
+RegExp _nameIn(String name) {
+  final word = name.split(' ').map(RegExp.escape).join(r'\s*');
+  // technology 속의 nol은 예매처가 아닙니다.
+  final latin = RegExp(r'[A-Za-z0-9]');
+  final before = latin.hasMatch(name[0]) ? '(?<![A-Za-z0-9])' : '';
+  final after =
+      latin.hasMatch(name[name.length - 1]) ? '(?![A-Za-z0-9])' : '';
+  return RegExp('$before$word$after', caseSensitive: false);
+}
+
+/// 표를 파는 곳이라고 못 박는 낱말.
+final _sellerNouns = RegExp(r'(예매|판매|구매)\s*처');
+
+/// 표를 살 자리로 이끄는 낱말.
+final _sellerWords = RegExp(
+    r'예매\s*(처|사이트|링크|페이지|주소|하기|바로)|(판매|구매)\s*처|(구매|신청|티켓)\s*(하기|주소|사이트|링크|페이지)');
+
+final _onlyHere = RegExp(r'단독\s*(판매|예매)');
+
+/// 표를 파는 곳이 아닌 이름과 주소에 붙는 낱말.
+final _asideWords = RegExp(
+    r'인증|가입|문의|설문|공식\s*(계정|채널|카페|팬|sns|인스타|유튜브)|인스타|트위터|유튜브|카페|블로그|팔로우',
+    caseSensitive: false);
+
+/// 글에서 주소가 있던 자리.
+const _linkMark = '\u0001';
+
+/// "티켓 링크: https://…"는 티켓링크가 아니라 표를 살 주소라는 말입니다.
+final _ticketLink = RegExp('티켓\\s*링크\\s*[:：]?\\s*$_linkMark');
+
+/// 공지에 나온 예매처 후보.
+class _Seller {
+  _Seller(this.source, this.site, this.at);
+
+  final SiteSource source;
+
+  /// 목록에 있는 곳이면.
+  final Site? site;
+
+  /// 처음 나온 자리. 점수가 같으면 먼저 나온 곳을 고릅니다.
+  final int at;
+
+  static const _never = -1000;
+  int _named = _never;
+  int _linked = _never;
+
+  Uri? url;
+  int _urlScore = _never;
+
+  int get score =>
+      math.max(_named, _linked) + (_named > 0 && _linked > 0 ? 3 : 0);
+
+  void named(int score) => _named = math.max(_named, score);
+
+  void linked(int score, Uri link, {required bool aside}) {
+    _linked = math.max(_linked, score);
+    if (aside) return;
+    // 첫 화면보다는 그 공연의 페이지가 좋습니다.
+    final fine = score + (link.path.length > 1 ? 3 : 0);
+    if (fine <= _urlScore) return;
+    _urlScore = fine;
+    url = link;
   }
-  return best;
+}
+
+/// 공지에는 예매처 말고도 팬클럽, 기획사, 공연장의 이름과 주소가 함께 적혀 있습니다.
+/// 무엇이라고 소개했는지를 보고 표를 파는 곳을 고릅니다.
+_Seller? _findSeller(
+    String text, List<String> lines, TicketCategory? category) {
+  final names = [
+    for (final entry in _siteNames)
+      if (entry.$2.hasMatch(text)) entry,
+  ];
+  final sellers = <String, _Seller>{};
+
+  // 파는 것이 다른 곳은 뒤로 미룹니다. 콘서트 공지의 위버스는 팬클럽입니다.
+  int fits(Site site) {
+    if (category == null) return 0;
+    TicketCategory kind(TicketCategory c) =>
+        c == TicketCategory.sports ? TicketCategory.show : c;
+    return kind(site.category) == kind(category) ? 5 : -10;
+  }
+
+  var heading = '';
+  for (final (i, line) in lines.indexed) {
+    if (line.isEmpty) continue;
+    final links = _linksIn(line).toList();
+    final words = line.replaceAll(_urlPattern, _linkMark);
+    final spots = [
+      for (final (site, name) in names)
+        for (final m in name.allMatches(words).take(4)) (site, m.start, m.end),
+    ]..sort((a, b) =>
+        a.$2 != b.$2 ? a.$2.compareTo(b.$2) : b.$3.compareTo(a.$3));
+
+    // 이름이나 주소만 덩그러니 적힌 줄은 윗줄이 소개합니다.
+    var rest = words;
+    for (final (_, start, end) in spots.reversed) {
+      if (end <= rest.length) rest = rest.replaceRange(start, end, ' ');
+    }
+    final bare = !RegExp(r'[가-힣A-Za-z]{2}').hasMatch(rest);
+    if (!bare) heading = '';
+    final about = '$heading $words';
+    final aside = _asideWords.hasMatch(about);
+
+    _Seller seller(SiteSource source, Site? site, int at) =>
+        sellers.putIfAbsent(
+            source.host, () => _Seller(source, site, i * _longest + at));
+
+    var reached = 0;
+    for (final (site, start, end) in spots) {
+      // `NOL 월드` 속의 `NOL`은 따로 세지 않습니다.
+      if (start < reached) continue;
+      reached = end;
+      final before = '$heading ${words.substring(0, start)}';
+      final sells = _sellerNouns.hasMatch(before);
+      if (!sells && _ticketLink.matchAsPrefix(words, start) != null) continue;
+      seller(site.source, site, start).named(10 +
+          fits(site) +
+          (sells
+              ? 100
+              : aside
+                  ? -6
+                  : _sellerWords.hasMatch(before) || _onlyHere.hasMatch(line)
+                      ? 100
+                      : 0));
+    }
+    for (final link in links) {
+      final site = siteForHost(link.host);
+      final source = site?.source ?? SiteSource.tryParse('$link');
+      if (source == null) continue;
+      seller(source, site, line.length).linked(
+        20 +
+            (site == null ? -12 : fits(site)) +
+            (aside
+                ? -25
+                : _sellerWords.hasMatch(about)
+                    ? 100
+                    : 0),
+        link,
+        aside: aside,
+      );
+    }
+    if (!bare) heading = words;
+  }
+  final ranked = sellers.values.where((s) => s.score > 0).toList()
+    ..sort((a, b) => a.score != b.score
+        ? b.score.compareTo(a.score)
+        : a.at.compareTo(b.at));
+  return ranked.firstOrNull;
 }
 
 TicketCategory? _findCategory(String text) {
@@ -548,7 +781,7 @@ String? _leftover(String line, Site? site) {
   text = text
       .replaceAll(
           RegExp(
-              r'(\S*팬클럽)?\s*선\s*예매|일반\s*예매|(티켓|예매|판매)\s*(오픈|시작)|단독\s*판매|오픈|예매|에서|D-\d+|안내',
+              r'(\S{0,12}팬클럽)?\s*선\s*예매|일반\s*예매|(티켓|예매|판매)\s*(오픈|시작)|단독\s*판매|오픈|예매|에서|D-\d+|안내',
               caseSensitive: false),
           ' ')
       .replaceAll(RegExp(r'[!?~/|•·,()\[\]\-–—:]+'), ' ')
