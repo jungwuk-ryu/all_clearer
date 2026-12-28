@@ -63,19 +63,34 @@ async function sample({
  * 맺어 나란히 재서, 서버 한 대의 문제인지 사이트 전체가 그런지 확인합니다.
  *
  * @param {{clock, connect: (path: string) => object, networkRtt: number|null}} site
- * @param {(progress: {requests: number, errorMs: number, rttMs: number}) => void} onProgress
+ * @param {(progress: {requests: number, errorMs: number, rttMs: number, readings: object[]}) => void} onProgress
  */
 async function measure({ clock, connect, networkRtt }, onProgress = () => {}) {
   const deadline = clock.now() + 15000000;
   const standard = { offset: clock.wallOffset, error: 2000 };
   const readings = [];
   const ms = (us) => Math.round(us) / 1000;
+  const brief = (r) => ({
+    offsetMs: ms(r.offset - standard.offset),
+    errorMs: ms(r.error),
+    maxErrorMs: ms(r.maxError),
+    bracketMs: ms(r.bracket),
+    samples: r.samples,
+  });
   let requests = 0;
   let best = Infinity;
 
+  // 오픈이 코앞이면 앱은 끝까지 기다리지 않습니다. 여기서 그만두면 남는 결과를 매번
+  // 함께 보냅니다.
   const onStep = (estimator) => {
-    best = Math.min(best, estimator.estimate().error);
-    onProgress({ requests: ++requests, errorMs: ms(best), rttMs: ms(estimator.minRtt) });
+    const now = estimator.estimate();
+    best = Math.min(best, now.error);
+    onProgress({
+      requests: ++requests,
+      errorMs: ms(best),
+      rttMs: ms(estimator.minRtt),
+      readings: (readings.length ? readings : [now]).map(brief),
+    });
   };
   const once = async (path, options) => {
     const prober = connect(path);
@@ -118,13 +133,7 @@ async function measure({ clock, connect, networkRtt }, onProgress = () => {}) {
   }
 
   return {
-    readings: readings.map((r) => ({
-      offsetMs: ms(r.offset - standard.offset),
-      errorMs: ms(r.error),
-      maxErrorMs: ms(r.maxError),
-      bracketMs: ms(r.bracket),
-      samples: r.samples,
-    })),
+    readings: readings.map(brief),
     agreement: first.estimate.agreement,
     steps: first.steps.map(ms),
   };

@@ -97,6 +97,19 @@ test("재는 동안 요청마다 도중 상황을 알린다", async () => {
   assert.ok(seen[0].rttMs > 10);
 });
 
+test("도중에 그만두어도 쓸 수 있도록 거기까지의 결과를 함께 보낸다", async () => {
+  const site = world({ seed: 3, aheadUs: 2310000 });
+  const seen = [];
+  const { readings } = await measure(site, (progress) => seen.push(progress.readings));
+  // 첫 연결로 재는 동안에는 점점 또렷해지고, 확인하는 동안에는 다 잰 것만 담깁니다.
+  const first = readings[0].samples;
+  const width = seen.map(([r]) => r.bracketMs);
+  assert.ok(width[0] > 900 && width[first - 1] < 60);
+  assert.deepEqual(seen[first - 1], [readings[0]]);
+  for (const partial of seen.slice(first)) assert.deepEqual(partial[0], readings[0]);
+  assert.ok(Math.abs(seen[first - 1][0].offsetMs - 2310) < 20);
+});
+
 test("멈춰 있는 Date는 시계로 쓰지 않는다", async () => {
   await assert.rejects(measure(world({ seed: 1, frozen: true })), { reason: "staleDate" });
 });
