@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
@@ -41,6 +42,7 @@ class AppServices {
           sound: SoloudSound(),
           haptics: createHapticOutput(),
           voice: createVoiceOutput(),
+          lead: kIsWeb ? CueEngine.webLead : const Duration(seconds: 12),
         ),
         pip: createPipOutput(),
         pages: PageOpener(),

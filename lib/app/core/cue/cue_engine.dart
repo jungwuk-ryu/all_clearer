@@ -16,14 +16,20 @@ class CueEngine {
     required this.haptics,
     required this.voice,
     MonotonicClock? clock,
+    this.lead = const Duration(seconds: 12),
   }) : _clock = clock ?? MonotonicClock.instance;
+
+  /// 뒤로 간 지 5분이 넘은 웹 페이지에서는 타이머가 1분에 한 번만 울립니다. 그래도
+  /// 마지막 박자를 놓치지 않도록 이만큼 앞서 예약합니다.
+  static const webLead = Duration(seconds: 75);
 
   final SoundOutput sound;
   final HapticOutput haptics;
   final VoiceOutput voice;
   final MonotonicClock _clock;
 
-  static const _leadUs = 12000000;
+  /// 신호를 이만큼 앞서 예약합니다.
+  final Duration lead;
 
   /// 이보다 가까운 신호는 제때 전달된다고 장담할 수 없습니다.
   static const _tooLateUs = 40000;
@@ -39,6 +45,10 @@ class CueEngine {
   /// 울려 버립니다.
   static const _voiceLeadUs = 65000000;
 
+  /// 이보다 늦게 깨어났으면 말하지 않습니다. 앱이 멈춰 있다가 20초를 남기고 돌아왔는데
+  /// "1분 남았어요"라고 하면 안 됩니다.
+  static const _staleUs = 700000;
+
   Settings _settings = const Settings();
   int? _beatAtUs;
   bool _scheduled = false;
@@ -46,6 +56,9 @@ class CueEngine {
   bool _openingSound = false;
   int _soundRetryAtUs = 0;
   Timer? _timer;
+
+  /// 소리 장치를 쓰고 있는 쪽들. 아무도 남지 않으면 조금 있다가 끕니다.
+  final Set<Object> _soundUsers = {};
   Timer? _closing;
   final Map<int, Timer> _voiceTimers = {};
   final Set<int> _spoken = {};
@@ -73,9 +86,9 @@ class CueEngine {
     _settings = settings;
     _scheduled = false;
     if (themeChanged) _soundReady = false;
-    if (!settings.sound && _soundReady) {
+    if (!settings.sound) {
       _soundReady = false;
-      closeSound();
+      closeSound(this);
     }
     if (settings.voice) voice.prepare();
     _clearVoice();
@@ -92,23 +105,26 @@ class CueEngine {
     sound.cancel();
     haptics.cancel();
     voice.stop();
-    if (_soundReady || _openingSound) {
-      _soundReady = false;
-      closeSound();
-    }
+    _soundReady = false;
+    closeSound(this);
   }
 
-  /// 소리 장치를 켜고 [theme]을 불러옵니다. 다 쓰면 [closeSound]를 부릅니다.
-  Future<bool> openSound(SoundTheme theme) {
-    _closing?.cancel();
-    _closing = null;
+  /// 소리 장치를 켜고 [theme]을 불러옵니다. 다 쓰면 같은 [user]로 [closeSound]를
+  /// 부릅니다.
+  Future<bool> openSound(Object user, SoundTheme theme) {
+    _hold(user);
     return sound.prepare(theme);
   }
 
-  /// 조금 기다렸다가 소리 장치를 끕니다. 그사이에 다시 쓰면 그대로 둡니다.
-  void closeSound() {
-    if (_soundReady) return;
+  void _hold(Object user) {
+    _soundUsers.add(user);
     _closing?.cancel();
+    _closing = null;
+  }
+
+  /// [user]는 소리를 다 썼습니다. 아무도 쓰지 않게 되면 조금 있다가 장치를 끕니다.
+  void closeSound(Object user) {
+    if (!_soundUsers.remove(user) || _soundUsers.isNotEmpty) return;
     _closing = Timer(_soundLinger, () {
       _closing = null;
       sound.release();
@@ -118,11 +134,18 @@ class CueEngine {
   Future<void> _prepareSound() async {
     final theme = _settings.soundTheme;
     _openingSound = true;
-    final ready = await openSound(theme);
+    var ready = false;
+    try {
+      ready = await openSound(this, theme);
+    } catch (error, stack) {
+      Zone.current.handleUncaughtError(error, stack);
+    }
     _openingSound = false;
     if (!ready) _soundRetryAtUs = _clock.nowUs() + 5000000;
     // 준비하는 사이에 끝났거나 설정이 바뀌었을 수 있습니다.
-    if (_beatAtUs == null || !_settings.sound) return closeSound();
+    if (_beatAtUs == null || !_settings.sound) return closeSound(this);
+    // 끝났다가 다시 시작했을 수도 있습니다. 그때 걸어 둔 끄기를 거둡니다.
+    _hold(this);
     if (theme != _settings.soundTheme) return;
     _soundReady = ready;
     // 준비하는 사이에 마지막 12초가 시작되었으면 소리만 빠진 채 예약되어 있습니다.
@@ -149,7 +172,7 @@ class CueEngine {
       _prepareSound();
     }
     if (_settings.voice) _bookVoice(beat, now);
-    if (left > _leadUs) return;
+    if (left > lead.inMicroseconds) return;
     if (_scheduled) {
       if (_settings.sound) sound.refresh();
       return;
@@ -183,7 +206,8 @@ class CueEngine {
       }
       _voiceTimers[mark.offsetUs] = Timer(Duration(microseconds: wait), () {
         _spoken.add(mark.offsetUs);
-        voice.speak(mark.text);
+        final late = _clock.nowUs() - beat - mark.offsetUs;
+        if (late < _staleUs) voice.speak(mark.text);
       });
     }
   }

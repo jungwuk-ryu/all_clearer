@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:allclearer/app/core/cue/audio_timeline.dart';
@@ -20,9 +21,17 @@ class FakeSound implements SoundOutput {
   /// 장치가 켜지지 않는 기기.
   bool broken = false;
 
+  /// 켜다가 아예 터지는 기기.
+  bool explodes = false;
+
+  /// 켜는 데 걸리는 시간.
+  Duration takes = Duration.zero;
+
   @override
   Future<bool> prepare(SoundTheme theme) async {
     prepared++;
+    if (takes > Duration.zero) await Future<void>.delayed(takes);
+    if (explodes) throw StateError('no device');
     return !broken;
   }
 
@@ -77,9 +86,11 @@ class AsyncClock extends MonotonicClock {
 }
 
 void main() {
-  void run(void Function(FakeAsync async, CueEngine engine, FakeSound sound,
-          FakeHaptics haptics, FakeVoice voice)
-      body) {
+  void run(
+      void Function(FakeAsync async, CueEngine engine, FakeSound sound,
+              FakeHaptics haptics, FakeVoice voice)
+          body,
+      {Duration lead = const Duration(seconds: 12)}) {
     fakeAsync((async) {
       final sound = FakeSound();
       final haptics = FakeHaptics();
@@ -88,7 +99,8 @@ void main() {
           sound: sound,
           haptics: haptics,
           voice: voice,
-          clock: AsyncClock(async));
+          clock: AsyncClock(async),
+          lead: lead);
       body(async, engine, sound, haptics, voice);
       engine.disarm();
     });
@@ -166,12 +178,113 @@ void main() {
       async.elapse(const Duration(minutes: 2));
       expect(sound.prepared, 1);
       // 켠 채로 다른 소리를 들어 봐도 꺼지지 않습니다.
+      final sheet = Object();
       engine
-        ..openSound(SoundTheme.values.last)
-        ..closeSound();
+        ..openSound(sheet, SoundTheme.values.last)
+        ..closeSound(sheet);
       async.elapse(const Duration(minutes: 1));
       expect(sound.released, 0);
     });
+  });
+
+  group('소리 장치는 쓰는 쪽이 남아 있는 한 끄지 않는다', () {
+    const themes = SoundTheme.values;
+
+    test('소리를 연달아 들어 보아도', () {
+      run((async, engine, sound, haptics, voice) {
+        const beat = 300000000;
+        sound.takes = const Duration(milliseconds: 400);
+        engine.arm(beat, const Settings());
+        async.elapse(const Duration(seconds: 2));
+        final sheet = Object();
+        // 하나를 듣고 0.7초 만에 다른 것을 누릅니다. 앞의 것은 그 뒤에 닫습니다.
+        engine
+          ..arm(beat, Settings(soundTheme: themes[1]))
+          ..openSound(sheet, themes[1]);
+        async.elapse(const Duration(milliseconds: 700));
+        engine
+          ..arm(beat, Settings(soundTheme: themes[2]))
+          ..openSound(sheet, themes[2]);
+        async.elapse(const Duration(milliseconds: 200));
+        engine.closeSound(sheet);
+        async.elapse(const Duration(minutes: 1));
+        expect(sound.released, 0);
+        async.elapse(const Duration(minutes: 3, seconds: 50));
+        expect(sound.cues, isNotEmpty);
+      });
+    });
+
+    test('켜는 도중에 다른 티켓으로 바꾸어도', () {
+      run((async, engine, sound, haptics, voice) {
+        sound.takes = const Duration(milliseconds: 600);
+        engine.arm(300000000, const Settings());
+        async.elapse(const Duration(milliseconds: 300));
+        engine
+          ..disarm()
+          ..arm(301000000, const Settings());
+        async.elapse(const Duration(minutes: 1));
+        expect(sound.released, 0);
+        async.elapse(const Duration(minutes: 3, seconds: 55));
+        expect(sound.cues.last.atUs, 301000000);
+      });
+    });
+
+    test('연습하는 동안 뒤에 있던 카운트다운이 끝나도', () {
+      run((async, engine, sound, haptics, voice) {
+        engine.arm(5000000, const Settings());
+        async.elapse(const Duration(seconds: 1));
+        final drill = Object();
+        engine.openSound(drill, themes.first);
+        async.elapse(const Duration(minutes: 1));
+        expect(engine.isArmed, isFalse);
+        expect(sound.released, 0);
+        engine.closeSound(drill);
+        async.elapse(const Duration(seconds: 21));
+        expect(sound.released, 1);
+      });
+    });
+  });
+
+  test('소리 장치를 켜다 터져도 멈추지 않고 다시 해 본다', () {
+    final reported = <Object>[];
+    runZonedGuarded(() {
+      run((async, engine, sound, haptics, voice) {
+        sound.explodes = true;
+        engine.arm(60000000, const Settings());
+        async.elapse(const Duration(seconds: 4));
+        expect(sound.prepared, 1);
+        sound.explodes = false;
+        async.elapse(const Duration(seconds: 50));
+        expect(sound.prepared, 2);
+        expect(sound.cues, isNotEmpty);
+      });
+    }, (error, _) => reported.add(error));
+    expect(reported.single, isA<StateError>());
+  });
+
+  test('멈춰 있다가 뒤늦게 깨어났으면 지난 말은 하지 않는다', () {
+    run((async, engine, sound, haptics, voice) {
+      engine.arm(61000000, const Settings());
+      async.elapse(const Duration(milliseconds: 500));
+      // 앱이 멈춘 40초 동안 시계만 흘렀습니다.
+      async.elapseBlocking(const Duration(seconds: 40));
+      async.elapse(const Duration(milliseconds: 500));
+      expect(voice.spoken, isEmpty);
+      async.elapse(const Duration(seconds: 11));
+      expect(voice.spoken, ['준비하세요']);
+    });
+  });
+
+  test('뒤로 간 웹 페이지가 1분에 한 번만 깨어나도 신호를 예약해 둔다', () {
+    run((async, engine, sound, haptics, voice) {
+      engine.arm(130000000, const Settings());
+      async.flushMicrotasks();
+      for (var minute = 0; minute < 2; minute++) {
+        async.elapseBlocking(const Duration(seconds: 59, milliseconds: 750));
+        async.elapse(const Duration(milliseconds: 250));
+      }
+      expect(sound.cues, hasLength(cueSheet.length));
+    }, lead: CueEngine.webLead);
   });
 
   test('소리 장치가 켜지지 않으면 5초마다 다시 해 본다', () {

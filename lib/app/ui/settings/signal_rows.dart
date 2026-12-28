@@ -71,13 +71,24 @@ class _SoundSheetState extends State<SoundSheet> {
     final store = widget.services.store;
     store.settings = store.settings.copyWith(soundTheme: theme);
     final cues = widget.services.cues;
-    if (!await cues.openSound(theme)) return;
-    cues.sound.play(CueKind.beat);
-    await Future<void>.delayed(const Duration(milliseconds: 500));
-    if (mounted && store.settings.soundTheme == theme) {
-      cues.sound.play(CueKind.go);
+    final turn = ++_turn;
+    if (await cues.openSound(this, theme) && turn == _turn) {
+      cues.sound.play(CueKind.beat);
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      if (turn == _turn) cues.sound.play(CueKind.go);
     }
-    cues.closeSound();
+    // 그사이에 다른 소리를 골랐으면 그쪽이 마저 쓰고 닫습니다.
+    if (turn == _turn) cues.closeSound(this);
+  }
+
+  /// 몇 번째로 고른 소리인지. 시트를 닫으면 하던 것도 그만둡니다.
+  int _turn = 0;
+
+  @override
+  void dispose() {
+    _turn++;
+    widget.services.cues.closeSound(this);
+    super.dispose();
   }
 
   @override
