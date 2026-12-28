@@ -49,9 +49,18 @@ class CueEngine {
   /// "1분 남았어요"라고 하면 안 됩니다.
   static const _staleUs = 700000;
 
+  /// 울린 뒤 이만큼은 여운이 남습니다.
+  static const _ringingUs = 1000000;
+
   Settings _settings = const Settings();
   int? _beatAtUs;
+
+  /// 지금 겨누는 박자로 예약을 마쳤는지.
   bool _scheduled = false;
+
+  /// 장치에 맡겨 둔 신호가 있는지. 겨누는 박자가 바뀐 뒤에도 거둘 때까지는 남아
+  /// 있습니다.
+  bool _booked = false;
   bool _soundReady = false;
   bool _openingSound = false;
   int _soundRetryAtUs = 0;
@@ -70,6 +79,13 @@ class CueEngine {
   /// 이미 준비된 상태에서 다시 부르면 새 시각으로 옮깁니다.
   void arm(int beatAtUs, Settings settings) {
     final previous = _beatAtUs;
+    final now = _clock.nowUs();
+    if (beatAtUs < now - _ringingUs) {
+      // 시계를 고쳐 보니 이미 지난 오픈이었습니다. 방금 제때 울린 것이라면 여운까지
+      // 그대로 둡니다.
+      if (previous != null && previous > now) disarm();
+      return;
+    }
     final moved = previous == null || (previous - beatAtUs).abs() > 500;
     final themeChanged = settings.soundTheme != _settings.soundTheme;
     final changed = settings.sound != _settings.sound ||
@@ -102,11 +118,16 @@ class CueEngine {
     _timer?.cancel();
     _timer = null;
     _clearVoice();
-    sound.cancel();
-    haptics.cancel();
+    _unbook();
     voice.stop();
     _soundReady = false;
     closeSound(this);
+  }
+
+  void _unbook() {
+    _booked = false;
+    sound.cancel();
+    haptics.cancel();
   }
 
   /// 소리 장치를 켜고 [theme]을 불러옵니다. 다 쓰면 같은 [user]로 [closeSound]를
@@ -172,12 +193,16 @@ class CueEngine {
       _prepareSound();
     }
     if (_settings.voice) _bookVoice(beat, now);
-    if (left > lead.inMicroseconds) return;
+    if (left > lead.inMicroseconds) {
+      // 오픈이 뒤로 밀렸습니다. 먼저 예약해 둔 것이 옛 시각에 울리지 않게 거둡니다.
+      if (_booked) _unbook();
+      return;
+    }
     if (_scheduled) {
       if (_settings.sound) sound.refresh();
       return;
     }
-    _scheduled = true;
+    _scheduled = _booked = true;
     final cues = <TimedCue>[
       for (final cue in cueSheet)
         if (beat + cue.offsetUs > now + _tooLateUs)

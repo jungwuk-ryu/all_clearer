@@ -96,7 +96,7 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
   static const _countUs = 12500000;
   static const _hourUs = 3600000000;
 
-  /// 다시 재는 일은 신호가 울리기 시작하기 전에 끝냅니다.
+  /// 재는 일은 신호가 울리기 시작하기 전에 끝냅니다.
   static const _settleUs = 14000000;
 
   /// 이 서버를 아직 한 번도 재지 못했다면 조금 더 늦게까지 기다립니다.
@@ -111,9 +111,21 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
   /// 시계를 얼마나 아는지. 기기 시계뿐이면 0, 표준시로 어림하면 1, 서버까지 쟀으면 2.
   int get _insight {
     final result = state.result;
-    if (result != null && result.verdict != ClockVerdict.deviceOnly) return 2;
-    return owner == ClockOwner.device ? 0 : 1;
+    if (result == null || result.verdict == ClockVerdict.deviceOnly) {
+      return owner == ClockOwner.device ? 0 : 1;
+    }
+    return switch (result.failure) {
+      // 서버가 대답하지 않아 표준시로 대신하고 있습니다. 먼저 재어 둔 것이 있거나,
+      // 시각을 알려 주지 않는 서버라면 더 알 것이 없습니다.
+      SyncFailure.timeout || SyncFailure.offline || SyncFailure.other
+          when result.site == null =>
+        1,
+      _ => 2,
+    };
   }
+
+  /// 오픈을 얼마나 앞두고 재는 일을 끝내야 하는지.
+  int get _untilUs => _insight < 2 ? _lastCallUs : _settleUs;
 
   int get openAtUs => clock.monotonicAt(_openUs);
 
@@ -186,7 +198,7 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
     final left = beatLeftUs(services.clock.nowUs());
     if (!_deliberate && left > 24 * _hourUs) return;
     // 마지막 순간에는 새로 재지 않습니다.
-    final until = _insight < 2 ? _lastCallUs : _settleUs;
+    final until = _untilUs;
     if (left > 0 && left < until + 3000000) return;
     unawaited(state.sync(
       plan: SamplingPlan(deadlineUs: left > 0 ? beatAtUs - until : null),
@@ -216,6 +228,8 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
     final now = clockUs(services.clock.nowUs());
     if (rehearsal) {
       _openUs = now + 13000000;
+      // 연습하는 사이에 진짜 시계가 맞춰지더라도 세던 박자는 그대로 갑니다.
+      _frozen = clock;
       return;
     }
     final opening = _ticket.opening;
@@ -281,9 +295,7 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
     _armedOffsetUs = clock.offsetUs;
     if (!services.spotlight.has(this)) return;
     final settings = services.store.settings;
-    if (beatLeftUs(services.clock.nowUs()) > -1000000) {
-      services.cues.arm(beatAtUs, settings);
-    }
+    services.cues.arm(beatAtUs, settings);
     services.pip.update(scene);
     _autoPip(settings.autoPip && phase != LivePhase.after);
   }
@@ -322,14 +334,17 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
 
   void _tick() {
     services.clocks.dropIfSlept();
-    if (services.clocks.nights != _nights) {
-      _nights = services.clocks.nights;
-      _frozen = null;
-      _syncIfUseful();
-    }
-    if (_frozen != null && _insight > _frozenInsight) {
-      _frozen = null;
-      _changed();
+    if (!rehearsal) {
+      if (services.clocks.nights != _nights) {
+        _nights = services.clocks.nights;
+        _frozen = null;
+        _syncIfUseful();
+      }
+      if (_frozen != null && _insight > _frozenInsight) {
+        _frozen = null;
+        _changed();
+      }
+      _settle();
     }
     // 기기 시계로 세는 동안에는 그 시계가 언제든 고쳐질 수 있고, 표준시는 다른 곳에서
     // 구해집니다. 이 서버를 잰 결과만 알려 오므로, 나머지는 직접 살펴야 합니다.
@@ -363,6 +378,16 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
 
   LivePhase? _lastPhase;
 
+  /// 재는 일이 박자를 흔들지 않도록 제때 끝냅니다. 첫 화면이 먼저 시작한 것일 수도 있고,
+  /// 붐비는 서버는 몇십 초를 끌기도 합니다.
+  void _settle() {
+    if (!state.isMeasuring) return;
+    final left = beatLeftUs(services.clock.nowUs());
+    if (left > 0 && left < (state.hasEnough ? _settleUs : _untilUs)) {
+      state.settle();
+    }
+  }
+
   void _resync(int leftUs) {
     if (leftUs < _settleUs + 4000000) return;
     // 뒤로 간 웹 페이지에서는 똑딱임이 1분에 한 번으로 줄기도 합니다. 때를 조금
@@ -380,7 +405,7 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
     }
     unawaited(state.sync(
       force: true,
-      plan: SamplingPlan.refresh(deadlineUs: beatAtUs - _settleUs),
+      plan: SamplingPlan.refresh(deadlineUs: beatAtUs - _untilUs),
     ));
   }
 

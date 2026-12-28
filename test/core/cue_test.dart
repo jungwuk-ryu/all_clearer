@@ -143,6 +143,50 @@ void main() {
     });
   });
 
+  test('오픈이 뒤로 밀리면 예약해 둔 것을 거두고 새 시각에 울린다', () {
+    for (final lead in const [Duration(seconds: 12), CueEngine.webLead]) {
+      run((async, engine, sound, haptics, voice) {
+        engine.arm(11000000, const Settings());
+        async.elapse(const Duration(seconds: 1));
+        expect(sound.cues, isNotEmpty);
+        engine.arm(610000000, const Settings());
+        expect(sound.cues, isEmpty, reason: '$lead');
+        expect(haptics.cues, isEmpty, reason: '$lead');
+        async.elapse(const Duration(seconds: 599));
+        expect(sound.cues.last.atUs, 610000000);
+        expect(haptics.cues.last.atUs, 610000000);
+      }, lead: lead);
+    }
+  });
+
+  test('시계를 고쳐 보니 이미 지난 오픈이면 울리지 않는다', () {
+    run((async, engine, sound, haptics, voice) {
+      async.elapse(const Duration(minutes: 1));
+      engine.arm(71000000, const Settings());
+      async.elapse(const Duration(seconds: 2));
+      expect(sound.cues, isNotEmpty);
+      engine.arm(30000000, const Settings());
+      expect(engine.isArmed, isFalse);
+      expect(sound.cues, isEmpty);
+      expect(haptics.cues, isEmpty);
+      async.elapse(const Duration(seconds: 30));
+      expect(voice.spoken, isEmpty);
+    });
+  });
+
+  test('제때 울린 뒤에 시계가 고쳐져도 여운을 자르지 않는다', () {
+    run((async, engine, sound, haptics, voice) {
+      engine.arm(5000000, const Settings());
+      async.elapse(const Duration(milliseconds: 6500));
+      final cancelled = sound.cancelled;
+      engine.arm(4990000, const Settings());
+      expect(sound.cancelled, cancelled);
+      expect(sound.cues, isNotEmpty);
+      async.elapse(const Duration(seconds: 2));
+      expect(engine.isArmed, isFalse);
+    });
+  });
+
   test('소리와 진동은 따로 끌 수 있다', () {
     run((async, engine, sound, haptics, voice) {
       engine.arm(8000000, const Settings(sound: false, voice: false));
