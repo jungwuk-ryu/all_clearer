@@ -93,17 +93,20 @@ class SamplingPlan {
       );
 }
 
-/// 측정을 처음부터 끝까지 진행합니다.
+/// 측정을 처음부터 끝까지 진행합니다. [enough]가 끝나면 다음 요청을 보내지 않습니다.
 Future<BoundaryEstimator> sampleBoundary({
   required MonotonicClock clock,
   required DateProber prober,
   SamplingPlan plan = const SamplingPlan(),
   int? networkRttUs,
   void Function(BoundaryEstimator estimator)? onProgress,
+  Future<void>? enough,
 }) async {
   final estimator =
       BoundaryEstimator(guesses: plan.guesses, networkRttUs: networkRttUs);
   final deadline = plan.deadlineUs;
+  var stopped = false;
+  enough?.then((_) => stopped = true);
   var failures = 0;
   SyncException? lastError;
 
@@ -113,7 +116,7 @@ Future<BoundaryEstimator> sampleBoundary({
       final doubtful = estimator.estimate()!.agreement < .9;
       if (!doubtful || count >= plan.maxProbesWhenDoubtful) break;
     }
-    if (deadline != null && clock.nowUs() > deadline) break;
+    if (stopped || deadline != null && clock.nowUs() > deadline) break;
     if (estimator.converged(
         targetUs: plan.targetUs, evidenceUs: plan.evidenceUs)) {
       break;

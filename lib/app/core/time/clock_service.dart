@@ -31,6 +31,9 @@ class ClockState extends ChangeNotifier {
   /// 측정 중일 때의 중간 상황.
   SyncProgress? get progress => _progress;
 
+  /// 아직 재는 중이지만, 여기서 그만두어도 쓸 만한 결과가 남는지.
+  bool get hasEnough => _progress?.soFar?.middle.isSharp ?? false;
+
   /// 마지막으로 재기를 마친 단조 시각. 실패한 것도 칩니다.
   int? _triedAtUs;
   int? get triedAtUs => _triedAtUs;
@@ -88,6 +91,10 @@ class ClockState extends ChangeNotifier {
   }) =>
       _service.sync(source, plan: plan, force: force);
 
+  /// 더 기다릴 수 없을 때, 재던 것을 지금까지의 결과로 마무리합니다. 누가 시작했는지는
+  /// 상관없습니다.
+  void settle() => _service._running[source.key]?.settle();
+
   void _update(SyncPhase phase, {SyncResult? result, SyncProgress? progress}) {
     _phase = phase;
     _result = result ?? _result;
@@ -101,6 +108,25 @@ class ClockState extends ChangeNotifier {
     _result = null;
     _triedAtUs = null;
     notifyListeners();
+  }
+}
+
+/// 지금 재고 있는 일 하나.
+class _Run {
+  final Completer<SyncResult> _done = Completer();
+  Future<SyncResult> get result => _done.future;
+
+  Completer<void> _enough = Completer();
+  Future<void> get enough => _enough.future;
+  bool get isSettled => _enough.isCompleted;
+
+  void settle() {
+    if (!isSettled) _enough.complete();
+  }
+
+  /// 잠들었다 깨어나 처음부터 다시 잽니다. 그만두라던 말도 옛일입니다.
+  void renew() {
+    if (isSettled) _enough = Completer();
   }
 }
 
@@ -125,7 +151,7 @@ class ClockService {
   static int _deviceWallUs() => DateTime.now().microsecondsSinceEpoch;
 
   final Map<String, ClockState> _states = {};
-  final Map<String, Future<SyncResult>> _running = {};
+  final Map<String, _Run> _running = {};
 
   StandardMeasurement? _standard;
   Future<StandardMeasurement?>? _standardRunning;
@@ -255,10 +281,12 @@ class ClockService {
     if (!force && existing != null && _isFresh(state, existing)) {
       return Future.value(existing);
     }
-    // 콜백 안에서 완료된 뒤 지워지도록 블록 본문으로 둡니다.
-    return _running[source.key] ??= _measure(state, plan).whenComplete(() {
+    if (_running[source.key] case final run?) return run.result;
+    final run = _running[source.key] = _Run();
+    _measure(state, plan, run).whenComplete(() {
       _running.remove(source.key);
-    });
+    }).then(run._done.complete, onError: run._done.completeError);
+    return run.result;
   }
 
   /// 다시 재지 않아도 되는지. 연결이 끊겨 아무것도 구하지 못했던 것은 언제든 바로
@@ -274,45 +302,65 @@ class ClockService {
     return clock.nowUs() - since < lifetime.inMicroseconds;
   }
 
-  Future<SyncResult> _measure(ClockState state, SamplingPlan plan) async {
+  Future<SyncResult> _measure(
+      ClockState state, SamplingPlan plan, _Run run) async {
     while (true) {
       state._update(SyncPhase.measuring);
       final nights = _nights;
       final result = switch (state.source) {
-        final SiteSource site => await _measureSite(site, plan, state),
+        final SiteSource site => await _measureSite(site, plan, state, run),
         final StandardSource source =>
-          _standardResult(source, await standard()),
+          _standardResult(source, await _standardFor(run)),
         final DeviceSource source => _deviceResult(source),
       };
       dropIfSlept();
-      if (nights != _nights) continue;
+      if (nights != _nights) {
+        run.renew();
+        continue;
+      }
       state._update(SyncPhase.ready, result: result);
       return result;
     }
   }
 
+  /// 표준시를 구하되, 더 기다릴 수 없게 되면 있는 것으로 대신합니다.
+  Future<StandardMeasurement?> _standardFor(_Run run) =>
+      Future.any([standard(), run.enough.then((_) => _trusted)]);
+
   Future<SyncResult> _measureSite(
     SiteSource site,
     SamplingPlan plan,
     ClockState state,
+    _Run run,
   ) async {
-    final reference = await standard();
+    final reference = await _standardFor(run);
     final before = _stillGood(state);
     SyncResult keep(SyncFailure reason) => before == null
         ? _standardResult(site, reference, failure: reason)
         : judgeClock(site, before, reference, failure: reason);
+    if (run.isSettled) return keep(SyncFailure.timeout);
+    SiteMeasurement? soFar;
     try {
-      final measurement = await _backend.measureSite(
-        site,
-        plan: reference == null
-            ? plan
-            : plan.copyWith(
-                // 표준시와 맞는지만 확인하면 되므로 조금 덜 조여도 충분합니다.
-                targetUs: 16000,
-                guesses: _guesses(state.result, reference.clock),
-              ),
-        onProgress: (p) => state._update(SyncPhase.measuring, progress: p),
-      );
+      final measurement = await Future.any([
+        run.enough.then((_) =>
+            soFar ?? (throw const SyncException(SyncFailure.timeout))),
+        _backend.measureSite(
+          site,
+          plan: reference == null
+              ? plan
+              : plan.copyWith(
+                  // 표준시와 맞는지만 확인하면 되므로 조금 덜 조여도 충분합니다.
+                  targetUs: 16000,
+                  guesses: _guesses(state.result, reference.clock),
+                ),
+          onProgress: (p) {
+            if (run.isSettled) return;
+            soFar = p.soFar;
+            state._update(SyncPhase.measuring, progress: p);
+          },
+          enough: run.enough,
+        ),
+      ]);
       return before != null && _isBlurred(measurement, before)
           ? keep(SyncFailure.timeout)
           : judgeClock(site, measurement, reference);
@@ -364,8 +412,8 @@ class ClockService {
   /// 또렷한데도 서로 어긋나면 그사이 서버의 시계가 바뀐 것이므로 새것을 믿습니다.
   bool _isBlurred(SiteMeasurement fresh, SiteMeasurement before) {
     final now = fresh.middle;
-    if (!now.isSharp) return true;
     final then = before.middle;
+    if (!now.isSharp && then.isSharp) return true;
     final worn = then.maxErrorUs +
         driftOver(fresh.measuredAtUs - before.measuredAtUs);
     return now.maxErrorUs > worn * 3 &&

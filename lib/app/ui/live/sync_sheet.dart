@@ -222,7 +222,8 @@ String verdictDetail(SyncResult? result,
     ClockVerdict.skewed => '오픈은 서버 시계로 이루어지므로 서버를 따라요.',
     ClockVerdict.unstable => '서버 여러 대의 시계가 제각각이라, 표준시를 따라요.',
     ClockVerdict.unverified =>
-      '표준시 서버에 닿지 않아 비교하지 못했어요. 네트워크를 바꿔 다시 맞춰 보세요.',
+      '${result.standard == null ? '표준시 서버에 닿지 않아' : '표준시를 또렷하게 구하지 못해'} '
+          '비교하지 못했어요. 네트워크를 바꿔 다시 맞춰 보세요.',
     ClockVerdict.standardOnly => switch (result.failure) {
         null => '여러 시간 서버에 동시에 물어 의견이 같은 값만 골랐어요.',
         SyncFailure.noDate || SyncFailure.staleDate =>

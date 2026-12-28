@@ -7,8 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 const _source = SiteSource('ticket.example.com');
 const _truth = 1790000000000000;
 
-StandardMeasurement _standard({int errorUs = 4000}) => StandardMeasurement(
-      clock: ClockFix(offsetUs: _truth, errorUs: errorUs, measuredAtUs: 0),
+StandardMeasurement _standard({int errorUs = 4000, int atUs = 0}) =>
+    StandardMeasurement(
+      clock: ClockFix(offsetUs: _truth, errorUs: errorUs, measuredAtUs: atUs),
       via: StandardVia.ntp,
       servers: 4,
       agreed: 4,
@@ -99,8 +100,28 @@ void main() {
     const hour = 3600000000;
     expect(judgeClock(_source, _site([60]), _standard()).verdict,
         ClockVerdict.skewed);
-    expect(judgeClock(_source, _site([60], atUs: hour), _standard()).verdict,
+    final kept = judgeClock(_source, _site([60]), _standard(atUs: hour));
+    expect(kept.verdict, ClockVerdict.matched);
+    expect(kept.clock.offsetUs, _truth);
+  });
+
+  test('표준시가 서버보다 훨씬 흐릿하면 견주지 않고 서버를 따른다', () {
+    // UDP가 막히고 회선도 나빠서 표준시를 겨우 구했습니다.
+    final rough = _standard(errorUs: 350000);
+    final r = judgeClock(_source, _site([200]), rough);
+    expect(r.verdict, ClockVerdict.unverified);
+    expect(r.clock.offsetUs, _truth + 200000);
+    expect(r.pinnedTo(ClockBasis.standard).clock.offsetUs, _truth);
+    // 한 시간 전에 구한 것도 그만큼 흐려져 있습니다.
+    expect(
+        judgeClock(_source, _site([60], atUs: 3600000000), _standard()).verdict,
+        ClockVerdict.unverified);
+    // 조금 흐린 정도로는 바꾸지 않습니다.
+    expect(judgeClock(_source, _site([20]), _standard(errorUs: 30000)).verdict,
         ClockVerdict.matched);
+    // 흐릿해도 다르다는 것이 분명하면 다르다고 말합니다.
+    expect(judgeClock(_source, _site([2310]), rough).verdict,
+        ClockVerdict.skewed);
   });
 
   test('모든 서버가 한결같이 빠르면 서버 시계를 따른다', () {

@@ -38,10 +38,11 @@ class IoSyncBackend implements SyncBackend {
     SiteSource site, {
     SamplingPlan plan = const SamplingPlan(),
     void Function(SyncProgress progress)? onProgress,
+    Future<void>? enough,
   }) async {
     if (!_useIsolate) {
       return measureSiteDirectly(site, plan, onProgress, clientFactory,
-          clock: _clock);
+          clock: _clock, enough: enough);
     }
     final port = ReceivePort();
     final done = Completer<SiteMeasurement>();
@@ -49,6 +50,9 @@ class IoSyncBackend implements SyncBackend {
       if (!done.isCompleted) done.completeError(error);
     }
 
+    // isolate를 띄우는 사이에 그만두라고 할 수도 있습니다.
+    done.future.ignore();
+    enough?.then((_) => fail(const SyncException(SyncFailure.timeout)));
     final subscription = port.listen((message) {
       switch (message) {
         case final SyncProgress progress:
@@ -130,7 +134,11 @@ Future<SiteMeasurement> measureSiteDirectly(
   void Function(SyncProgress progress)? onProgress,
   HttpClient Function()? clientFactory, {
   required MonotonicClock clock,
+  Future<void>? enough,
 }) async {
+  var stopped = false;
+  enough?.then((_) => stopped = true);
+
   // 순수 네트워크 왕복은 HTTP 측정과 겹치지 않도록 먼저 잽니다.
   final networkRtt = await measureTcpRtt(
     site.host,
@@ -142,6 +150,20 @@ Future<SiteMeasurement> measureSiteDirectly(
   final steps = <int>[];
   var requests = 0;
   BoundaryEstimate? first;
+
+  SiteMeasurement summary(
+          BoundaryEstimate first, List<ServerReading> readings) =>
+      SiteMeasurement(
+        readings: [...readings],
+        measuredAtUs: clock.nowUs(),
+        networkRttUs: networkRtt == null
+            ? first.minRttUs
+            : math.min(networkRtt, first.minRttUs),
+        httpRttUs: first.minRttUs,
+        jitterUs: first.jitterUs,
+        agreement: first.agreement,
+        steps: [...steps],
+      );
 
   Future<BoundaryEstimate> measureOnce(String path, SamplingPlan plan) async {
     final prober = HttpDateProber(
@@ -159,6 +181,7 @@ Future<SiteMeasurement> measureSiteDirectly(
         prober: prober,
         plan: plan,
         networkRttUs: networkRtt,
+        enough: enough,
         onProgress: (e) {
           final now = e.estimate();
           if (now == null) return;
@@ -167,6 +190,10 @@ Future<SiteMeasurement> measureSiteDirectly(
             requests: requests + e.probes.length,
             errorUs: now.errorUs,
             rttUs: now.minRttUs,
+            // 확인하려고 다시 잰 것은 다 잰 뒤에야 보탭니다.
+            soFar: isFirst
+                ? summary(now, [ServerReading.of(now)])
+                : summary(first!, readings),
           ));
         },
       );
@@ -175,13 +202,7 @@ Future<SiteMeasurement> measureSiteDirectly(
         throw const SyncException(SyncFailure.other, 'no estimate');
       }
       requests += estimate.samples;
-      readings.add(ServerReading(
-        offsetUs: estimate.clockOffsetUs,
-        errorUs: estimate.errorUs,
-        maxErrorUs: estimate.maxErrorUs,
-        bracketUs: estimate.bracketUs,
-        requests: estimate.samples,
-      ));
+      readings.add(ServerReading.of(estimate));
       return estimate;
     } finally {
       prober.close();
@@ -218,7 +239,7 @@ Future<SiteMeasurement> measureSiteDirectly(
     if (!expected) {
       for (var i = 0; i < 2; i++) {
         final deadline = plan.deadlineUs;
-        if (deadline != null && clock.nowUs() > deadline) break;
+        if (stopped || deadline != null && clock.nowUs() > deadline) break;
         try {
           await measureOnce(
             workingPath,
@@ -243,17 +264,7 @@ Future<SiteMeasurement> measureSiteDirectly(
     }
   }
 
-  return SiteMeasurement(
-    readings: readings,
-    measuredAtUs: clock.nowUs(),
-    networkRttUs: networkRtt == null
-        ? first.minRttUs
-        : math.min(networkRtt, first.minRttUs),
-    httpRttUs: first.minRttUs,
-    jitterUs: first.jitterUs,
-    agreement: first.agreement,
-    steps: steps,
-  );
+  return summary(first, readings);
 }
 
 /// 표준시를 물어볼 곳. 한국표준과학연구원(KRISS)과 세계적인 공개 NTP 서버들입니다.

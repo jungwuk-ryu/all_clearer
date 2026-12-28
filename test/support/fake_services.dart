@@ -213,6 +213,10 @@ class FakeBackend implements SyncBackend {
   /// 사이트를 재는 데 걸리는 시간. 마감이 먼저 오면 거기서 끝냅니다.
   Duration takes = Duration.zero;
 
+  /// 이만큼 재고 나면 도중에 그만두어도 쓸 만한 결과가 남습니다. 비워 두면 끝까지 재야만
+  /// 알려 줍니다.
+  Duration? usableAfter;
+
   /// 인터넷이 되는지. 끊기면 표준시도 구하지 못합니다.
   bool online = true;
 
@@ -235,41 +239,54 @@ class FakeBackend implements SyncBackend {
     SiteSource site, {
     SamplingPlan plan = const SamplingPlan(),
     void Function(SyncProgress progress)? onProgress,
+    Future<void>? enough,
   }) async {
     siteCalls++;
-    if (takes > Duration.zero) {
-      final end = plan.deadlineUs;
-      final room = end == null ? takes.inMicroseconds : end - clock.nowUs();
+    var stopped = false;
+    enough?.then((_) => stopped = true);
+    final began = clock.nowUs();
+    final end = math.min(
+        began + takes.inMicroseconds, plan.deadlineUs ?? 1 << 60);
+    while (!stopped && clock.nowUs() < end) {
       await Future<void>.delayed(Duration(
-          microseconds: math.max(0, math.min(room, takes.inMicroseconds))));
+          microseconds: math.min(500000, end - clock.nowUs())));
+      final spent = Duration(microseconds: clock.nowUs() - began);
+      onProgress?.call(SyncProgress(
+        requests: spent.inMilliseconds ~/ 500,
+        errorUs: 61000,
+        rttUs: rttUs,
+        soFar: usableAfter == null || spent < usableAfter! ? null : _measured(),
+      ));
     }
     if (!online) throw const SyncException(SyncFailure.offline);
     if (failure case final reason?) throw SyncException(reason);
     onProgress?.call(
         SyncProgress(requests: 3, errorUs: 61000, rttUs: rttUs));
-    return SiteMeasurement(
-      readings: [
-        ServerReading(
-            offsetUs: offsetUs + serverAheadUs,
-            errorUs: 3400,
-            maxErrorUs: 9800,
-            requests: 9),
-        ServerReading(
-            offsetUs: offsetUs + serverAheadUs - 900,
-            errorUs: 4100,
-            maxErrorUs: 11200,
-            requests: 5),
-      ],
-      measuredAtUs: clock.nowUs(),
-      networkRttUs: rttUs,
-      httpRttUs: rttUs + 18000,
-      jitterUs: jitterUs,
-      agreement: 1,
-      steps: const [
-        500000, 250000, 130000, 66000, 34000, 18000, 9800, 6100, 4200, 3400,
-      ],
-    );
+    return _measured();
   }
+
+  SiteMeasurement _measured() => SiteMeasurement(
+        readings: [
+          ServerReading(
+              offsetUs: offsetUs + serverAheadUs,
+              errorUs: 3400,
+              maxErrorUs: 9800,
+              requests: 9),
+          ServerReading(
+              offsetUs: offsetUs + serverAheadUs - 900,
+              errorUs: 4100,
+              maxErrorUs: 11200,
+              requests: 5),
+        ],
+        measuredAtUs: clock.nowUs(),
+        networkRttUs: rttUs,
+        httpRttUs: rttUs + 18000,
+        jitterUs: jitterUs,
+        agreement: 1,
+        steps: const [
+          500000, 250000, 130000, 66000, 34000, 18000, 9800, 6100, 4200, 3400,
+        ],
+      );
 }
 
 class _Awake {
@@ -300,6 +317,8 @@ class FakeWorld {
   FakePages get pages => services.pages as FakePages;
   FakeReminders get reminders => services.reminders as FakeReminders;
   FakeSound get sound => services.cues.sound as FakeSound;
+  FakeHaptics get haptics => services.cues.haptics as FakeHaptics;
+  FakeVoice get voice => services.cues.voice as FakeVoice;
   AppStore get store => services.store;
 
   /// 가짜 세상의 지금(epoch µs).

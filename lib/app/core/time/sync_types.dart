@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'boundary_estimator.dart';
 import 'boundary_sampler.dart';
 import 'clock_fix.dart';
 import 'time_source.dart';
@@ -10,6 +11,7 @@ class SyncProgress {
     required this.requests,
     required this.errorUs,
     required this.rttUs,
+    this.soFar,
   });
 
   final int requests;
@@ -17,6 +19,9 @@ class SyncProgress {
   /// 지금까지 좁힌 예상 오차(±).
   final int errorUs;
   final int rttUs;
+
+  /// 여기서 그만두면 남는 결과. 중계 함수처럼 끝나야만 알려 주는 쪽에서는 비어 있습니다.
+  final SiteMeasurement? soFar;
 }
 
 /// 연결 하나로 읽은 서버 시계.
@@ -31,6 +36,13 @@ class ServerReading {
     required this.requests,
     this.bracketUs = 0,
   });
+
+  ServerReading.of(BoundaryEstimate estimate)
+      : offsetUs = estimate.clockOffsetUs,
+        errorUs = estimate.errorUs,
+        maxErrorUs = estimate.maxErrorUs,
+        bracketUs = estimate.bracketUs,
+        requests = estimate.samples;
 
   /// 이 서버가 알려준 시각 − 단조 시계.
   final int offsetUs;
@@ -131,7 +143,7 @@ enum ClockVerdict {
   /// 물어볼 때마다 다른 시각을 알려줌. 표준시를 따름.
   unstable,
 
-  /// 표준시를 구하지 못해 비교할 수 없음. 서버가 알려준 시각을 따름.
+  /// 표준시를 구하지 못했거나 너무 흐릿해서 비교할 수 없음. 서버가 알려준 시각을 따름.
   unverified,
 
   /// 서버가 시각을 알려주지 않음. 표준시를 따름.
@@ -259,7 +271,11 @@ SyncResult judgeClock(
   );
   if (readings.every((r) => matchesStandard(r, drifted))) {
     if (readings.any((r) => r.isSharp)) {
-      return result(ClockVerdict.matched, truth);
+      // 서버보다 훨씬 흐릿한 표준시와는 견주나 마나입니다. 시간 서버가 막힌 곳에서
+      // 겨우 구한 ±350ms로 세느니 ±7ms로 읽은 서버를 따릅니다.
+      return truth.errorAt(site.measuredAtUs) > middle.maxErrorUs * 3 + 20000
+          ? result(ClockVerdict.unverified, serverClock)
+          : result(ClockVerdict.matched, truth);
     }
     // 다르다고 할 근거가 없을 뿐, 같다고 할 근거도 없습니다.
     return SyncResult(

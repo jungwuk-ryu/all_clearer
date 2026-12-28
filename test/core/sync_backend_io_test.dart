@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:allclearer/app/core/time/boundary_estimator.dart';
 import 'package:allclearer/app/core/time/boundary_sampler.dart';
 import 'package:allclearer/app/core/time/clock_fix.dart';
+import 'package:allclearer/app/core/time/clock_service.dart';
 import 'package:allclearer/app/core/time/monotonic_clock.dart';
 import 'package:allclearer/app/core/time/monotonic_clock_ffi.dart';
 import 'package:allclearer/app/core/time/sync_backend_io.dart';
@@ -66,6 +67,16 @@ SamplingPlan planWith(StandardMeasurement standard) =>
     SamplingPlan(targetUs: 16000, guesses: [
       ClockGuess(offsetUs: standard.clock.offsetUs, errorUs: 2000),
     ]);
+
+/// 서버는 진짜로 재고, 표준시는 이미 아는 것으로 칩니다.
+class _KnownStandard extends IoSyncBackend {
+  _KnownStandard(this.known);
+
+  final StandardMeasurement known;
+
+  @override
+  Future<StandardMeasurement?> measureStandard() async => known;
+}
 
 void main() {
   final backend = IoSyncBackend();
@@ -156,6 +167,34 @@ void main() {
     expect(measured.readings, hasLength(1));
     expect(server.requests, lessThanOrEqualTo(8));
     expect(server.paths, {'/favicon.ico'});
+  });
+
+  test('그만두라고 하면 지금까지 잰 것을 남기고 더 묻지 않는다', () async {
+    // 어긋난 서버는 연결을 바꿔 가며 두 번 더 확인하느라 오래 걸립니다.
+    const ahead = 2310000;
+    final server = await ClockServer.start(aheadUs: (_) => ahead);
+    addTearDown(server.stop);
+    final standard = standardNow();
+    final service = ClockService(backend: _KnownStandard(standard));
+    final state = service.stateOf(server.source);
+    final result = state.sync();
+    while (!state.hasEnough) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    final watch = Stopwatch()..start();
+    state.settle();
+    final settled = await result;
+    expect(watch.elapsedMilliseconds, lessThan(50));
+    expect(settled.verdict, ClockVerdict.skewed);
+    expect(settled.failure, isNull);
+    expect((settled.clock.offsetUs - standard.clock.offsetUs - ahead).abs(),
+        lessThan(60000));
+    expect(settled.site!.steps, isNotEmpty);
+
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    final asked = server.requests;
+    await Future<void>.delayed(const Duration(milliseconds: 2500));
+    expect(server.requests, asked);
   });
 
   test('연결마다 Date가 다르게 늦는 서버를 알아본다', () async {

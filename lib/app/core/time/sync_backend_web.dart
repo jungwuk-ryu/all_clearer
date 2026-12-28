@@ -106,36 +106,54 @@ class WebSyncBackend implements SyncBackend {
     SiteSource site, {
     SamplingPlan plan = const SamplingPlan(),
     void Function(SyncProgress progress)? onProgress,
+    Future<void>? enough,
   }) async {
-    int us(Object? ms) => ((ms as num? ?? 0) * 1000).round();
+    // 중계 함수가 재는 동안 그 함수의 시계에 맞춰 둡니다. 그래야 중간 결과도 읽을 수
+    // 있습니다.
+    Future<_RelayClock>? syncing;
+    _RelayClock? relay;
+    final steps = <num>[];
     final reply = await _get(
       {'url': '${site.uri}'},
-      onProgress: (p) => onProgress?.call(SyncProgress(
-        requests: (p['requests'] as num?)?.toInt() ?? 0,
-        errorUs: us(p['errorMs']),
-        rttUs: us(p['rttMs']),
-      )),
+      onProgress: (p) {
+        if (syncing == null && p['readings'] is List) {
+          (syncing = _relayClock()).then((clock) => relay = clock).ignore();
+        }
+        steps.add(p['errorMs'] as num? ?? 0);
+        onProgress?.call(SyncProgress(
+          requests: (p['requests'] as num?)?.toInt() ?? 0,
+          errorUs: _us(p['errorMs']),
+          rttUs: _us(p['rttMs']),
+          soFar: relay == null ? null : _read({...p, 'steps': steps}, relay!),
+        ));
+      },
     );
     final readings = reply.body['readings'];
     if (readings is! List || readings.isEmpty) {
       // 아직 새로 배포하지 않은 1.x 중계 함수는 Date 문자열만 돌려줍니다. 정밀도는
       // 떨어지지만 같은 알고리즘을 여기서 돌립니다.
-      return _measureThroughLegacyRelay(site, plan, onProgress);
+      return _measureThroughLegacyRelay(site, plan, onProgress, enough);
     }
-    final relay = await _relayClock();
+    return _read(reply.body, await (syncing ?? _relayClock()));
+  }
+
+  static int _us(Object? ms) => ((ms as num? ?? 0) * 1000).round();
+
+  /// 중계 함수의 시계로 적힌 결과를 이 기기의 단조 시계로 옮깁니다.
+  SiteMeasurement _read(Map<String, dynamic> body, _RelayClock relay) {
     final converted = [
-      for (final r in readings.cast<Map<String, dynamic>>())
+      for (final r in (body['readings'] as List).cast<Map<String, dynamic>>())
         ServerReading(
-          offsetUs: relay.fix.offsetUs + us(r['offsetMs']),
-          errorUs: relay.fix.errorUs + us(r['errorMs']),
-          maxErrorUs: relay.fix.errorUs + us(r['maxErrorMs']),
-          bracketUs: us(r['bracketMs']),
+          offsetUs: relay.fix.offsetUs + _us(r['offsetMs']),
+          errorUs: relay.fix.errorUs + _us(r['errorMs']),
+          maxErrorUs: relay.fix.errorUs + _us(r['maxErrorMs']),
+          bracketUs: _us(r['bracketMs']),
           requests: (r['samples'] as num?)?.toInt() ?? 1,
         ),
     ];
     final steps = [
-      for (final s in reply.body['steps'] as List? ?? const [])
-        relay.fix.errorUs + us(s),
+      for (final s in body['steps'] as List? ?? const [])
+        relay.fix.errorUs + _us(s),
     ];
     return SiteMeasurement(
       readings: converted,
@@ -145,7 +163,7 @@ class WebSyncBackend implements SyncBackend {
       networkRttUs: relay.delayUs,
       httpRttUs: relay.medianDelayUs,
       jitterUs: relay.jitterUs,
-      agreement: reply.number('agreement') ?? 1,
+      agreement: (body['agreement'] as num?)?.toDouble() ?? 1,
       steps: steps.isEmpty ? [converted.first.errorUs] : steps,
     );
   }
@@ -154,12 +172,24 @@ class WebSyncBackend implements SyncBackend {
     SiteSource site,
     SamplingPlan plan,
     void Function(SyncProgress progress)? onProgress,
+    Future<void>? enough,
   ) async {
     final steps = <int>[];
+    SiteMeasurement summary(BoundaryEstimate e) => SiteMeasurement(
+          readings: [ServerReading.of(e)],
+          measuredAtUs: _clock.nowUs(),
+          // 중계를 거친 왕복은 실제 예매 요청의 길이가 아니므로 흔한 값을 씁니다.
+          networkRttUs: 30000,
+          httpRttUs: e.minRttUs,
+          jitterUs: math.min(e.jitterUs, 15000),
+          agreement: e.agreement,
+          steps: [...steps],
+        );
     final estimator = await sampleBoundary(
       clock: _clock,
       prober: _LegacyRelayProber(this, site, _clock),
       plan: plan.copyWith(maxProbes: 9, targetUs: 40000, evidenceUs: 120000),
+      enough: enough,
       onProgress: (e) {
         final now = e.estimate();
         if (now == null) return;
@@ -168,28 +198,11 @@ class WebSyncBackend implements SyncBackend {
           requests: e.probes.length,
           errorUs: now.errorUs,
           rttUs: now.minRttUs,
+          soFar: summary(now),
         ));
       },
     );
-    final e = estimator.estimate()!;
-    return SiteMeasurement(
-      readings: [
-        ServerReading(
-          offsetUs: e.clockOffsetUs,
-          errorUs: e.errorUs,
-          maxErrorUs: e.maxErrorUs,
-          bracketUs: e.bracketUs,
-          requests: e.samples,
-        ),
-      ],
-      measuredAtUs: _clock.nowUs(),
-      // 중계를 거친 왕복은 실제 예매 요청의 길이가 아니므로 흔한 값을 씁니다.
-      networkRttUs: 30000,
-      httpRttUs: e.minRttUs,
-      jitterUs: math.min(e.jitterUs, 15000),
-      agreement: e.agreement,
-      steps: steps,
-    );
+    return summary(estimator.estimate()!);
   }
 
   /// 중계 함수의 시계(구글이 관리하는 표준시)에 맞춥니다.

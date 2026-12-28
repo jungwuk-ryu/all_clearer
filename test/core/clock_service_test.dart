@@ -16,6 +16,12 @@ class _Backend extends FakeBackend {
 
   Object? error;
   Completer<void>? gate;
+
+  /// 문이 열리기 전에 알려 주는 중간 결과를 얼마나 또렷하게 읽었는지.
+  int? hintBracketUs;
+
+  /// 표준시를 구하는 데 걸리는 시간.
+  Completer<void>? standardGate;
   SamplingPlan? plan;
 
   /// 초가 바뀌는 순간을 가둔 폭. 대답이 한두 번 오다 끊기면 몇백 ms가 됩니다.
@@ -29,6 +35,7 @@ class _Backend extends FakeBackend {
 
   @override
   Future<StandardMeasurement?> measureStandard() async {
+    await standardGate?.future;
     final fine = await super.measureStandard();
     return fine == null
         ? null
@@ -48,16 +55,41 @@ class _Backend extends FakeBackend {
     SiteSource site, {
     SamplingPlan plan = const SamplingPlan(),
     void Function(SyncProgress progress)? onProgress,
+    Future<void>? enough,
   }) async {
     this.plan = plan;
+    if (hintBracketUs case final bracket?) {
+      onProgress?.call(SyncProgress(
+        requests: 5,
+        errorUs: 9000,
+        rttUs: rttUs,
+        soFar: SiteMeasurement(
+          readings: [
+            ServerReading(
+              offsetUs: offsetUs + serverAheadUs,
+              errorUs: bracket ~/ 2,
+              maxErrorUs: bracket,
+              bracketUs: bracket,
+              requests: 5,
+            ),
+          ],
+          measuredAtUs: clock.nowUs(),
+          networkRttUs: rttUs,
+          httpRttUs: rttUs,
+          jitterUs: jitterUs,
+          agreement: 1,
+          steps: const [500000, 9000],
+        ),
+      ));
+    }
     await gate?.future;
     during?.call();
     if (error case final e?) {
       siteCalls++;
       throw e;
     }
-    final fine =
-        await super.measureSite(site, plan: plan, onProgress: onProgress);
+    final fine = await super.measureSite(site,
+        plan: plan, onProgress: onProgress, enough: enough);
     if (bracketUs == 0) return fine;
     return SiteMeasurement(
       readings: [
@@ -267,6 +299,21 @@ void main() {
       expect(state.clock.offsetUs, good);
     });
 
+    test('먼저 잰 것이 더 흐릿하면 새것으로 바꾼다', () async {
+      backend
+        ..serverAheadUs = ahead
+        ..bracketUs = 480000;
+      final state = service.stateOf(site);
+      await state.sync();
+      expect(state.result!.verdict, ClockVerdict.skewed);
+      clock.advance(const Duration(minutes: 5));
+      // 이번에도 또렷하지는 않지만 훨씬 낫습니다.
+      backend.bracketUs = 130000;
+      await state.sync(force: true);
+      expect(state.result!.failure, isNull);
+      expect(state.clock.errorUs, 65000);
+    });
+
     test('서버의 시계가 정말 바뀌었으면 놓아준다', () async {
       final state = await measured();
       backend.serverAheadUs = 0;
@@ -292,6 +339,73 @@ void main() {
       expect(guesses.first.offsetUs, offset, reason: '첫 번째는 늘 표준시');
       expect(guesses.last.offsetUs, closeTo(offset + ahead, 1000));
       expect(guesses.last.weight, greaterThan(guesses.first.weight));
+    });
+  });
+
+  group('더 기다릴 수 없으면', () {
+    late ClockState state;
+
+    setUp(() {
+      backend
+        ..serverAheadUs = 2310000
+        ..gate = Completer();
+      state = service.stateOf(site);
+    });
+
+    test('지금까지 잰 것으로 마무리하고 뒤늦은 결과는 버린다', () async {
+      backend.hintBracketUs = 18000;
+      final result = state.sync();
+      await pumpEventQueue();
+      expect(state.isMeasuring, isTrue);
+      expect(state.hasEnough, isTrue);
+      state.settle();
+      expect((await result).verdict, ClockVerdict.skewed);
+      expect(state.phase, SyncPhase.ready);
+      expect(state.clock.offsetUs, offset + 2310000);
+
+      backend
+        ..serverAheadUs = 0
+        ..gate!.complete();
+      await pumpEventQueue();
+      expect(state.phase, SyncPhase.ready);
+      expect(state.clock.offsetUs, offset + 2310000);
+      // 다음에는 새로 잽니다.
+      await state.sync(force: true);
+      expect(state.clock.offsetUs, offset);
+    });
+
+    test('쓸 만한 것이 없으면 표준시로 센다', () async {
+      final result = state.sync();
+      await pumpEventQueue();
+      expect(state.hasEnough, isFalse);
+      state.settle();
+      expect((await result).verdict, ClockVerdict.standardOnly);
+      expect((await result).failure, SyncFailure.timeout);
+      expect(state.clock.offsetUs, offset);
+      backend.gate!.complete();
+    });
+
+    test('표준시를 구하느라 시작도 못 했어도 끝난다', () async {
+      backend.standardGate = Completer();
+      final result = state.sync();
+      await pumpEventQueue();
+      state.settle();
+      expect((await result).verdict, ClockVerdict.deviceOnly);
+      expect(backend.siteCalls, 0);
+      // 늦게라도 구한 표준시는 씁니다.
+      backend.standardGate!.complete();
+      await pumpEventQueue();
+      expect(state.ownerFor(ClockBasis.auto), ClockOwner.standard);
+      expect(state.clock.offsetUs, offset);
+    });
+
+    test('재고 있지 않으면 아무 일도 없다', () async {
+      state.settle();
+      backend.gate!.complete();
+      await state.sync();
+      state.settle();
+      expect(state.result!.failure, isNull);
+      expect(state.clock.offsetUs, closeTo(offset + 2310000, 1000));
     });
   });
 
@@ -399,6 +513,20 @@ void main() {
       };
       await state.sync();
       expect(web.siteCalls, 2);
+      expect(state.clock.offsetUs, offset + asleepUs);
+    });
+
+    test('자는 사이에 그만두라고 했던 것도 깨어나면 끝까지 잰다', () async {
+      final state = napping.stateOf(site);
+      await napping.standard();
+      web.during = () {
+        web.during = null;
+        state.settle();
+        sleep(const Duration(minutes: 2));
+      };
+      await state.sync();
+      expect(web.siteCalls, 2);
+      expect(state.result!.failure, isNull);
       expect(state.clock.offsetUs, offset + asleepUs);
     });
 

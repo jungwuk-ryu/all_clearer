@@ -97,6 +97,51 @@ void main() {
     });
   });
 
+  test('재는 도중에도 거기까지의 결과를 읽을 수 있다', () async {
+    Map<String, Object> step(int requests, double error, double bracket) => {
+          'requests': requests,
+          'errorMs': error,
+          'rttMs': 20,
+          'readings': [
+            {
+              'offsetMs': 3200,
+              'errorMs': error,
+              'maxErrorMs': error * 2,
+              'bracketMs': bracket,
+              'samples': requests,
+            },
+          ],
+        };
+    final flow = StreamController<List<int>>();
+    void send(Map<String, Object> line) =>
+        flow.add(utf8.encode('${jsonEncode(line)}\n'));
+    final relay = _Relay(onSite: (_) => http.StreamedResponse(flow.stream, 200));
+    final seen = <SyncProgress>[];
+    final done = relay.backend.measureSite(_site, onProgress: seen.add);
+
+    // 앞의 줄은 다음 줄이 와야 마지막 줄이 아니라는 것을 압니다.
+    send(step(1, 480, 960));
+    send(step(2, 61, 120));
+    await pumpEventQueue();
+    expect(seen.single.soFar, isNull, reason: '중계 함수의 시계를 아직 모름');
+    send(step(3, 9, 18));
+    send(step(4, 5, 11));
+    await pumpEventQueue();
+    final soFar = seen.last.soFar!;
+    expect(soFar.middle.offsetUs - _wallUs, closeTo(3200000, 3000));
+    expect(soFar.middle.isSharp, isTrue);
+    expect(soFar.requests, 3);
+    expect(soFar.steps, hasLength(3));
+
+    send({...step(4, 5, 11), 'agreement': 1, 'steps': [480, 61, 9, 5]});
+    await flow.close();
+    expect((await done).steps, hasLength(4));
+    // 중계 함수의 시계는 한 번만 맞춥니다.
+    expect(
+        relay.asked.where((u) => u.queryParameters.containsKey('ping')).length,
+        6);
+  });
+
   test('표준시도 중계 함수에서 구한다', () async {
     final standard = await _Relay().backend.measureStandard();
     expect(standard!.via, StandardVia.relay);
