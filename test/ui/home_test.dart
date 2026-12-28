@@ -1,3 +1,4 @@
+import 'package:allclearer/app/core/time/time_source.dart';
 import 'package:allclearer/app/core/timing/kst.dart';
 import 'package:allclearer/app/core/timing/opening.dart';
 import 'package:allclearer/app/data/ticket.dart';
@@ -117,6 +118,28 @@ void main() {
       final ticket = await save(stage);
       expect(ticket.opening, const RepeatOpening(RepeatUnit.day, 36000));
       expect(ticket.displayTitle, '캠핑장 예약');
+      await stage.close();
+    });
+
+    const twoShops = '$name\n선예매 1월 6일(수) 20:00 멜론티켓\n'
+        '일반예매 1월 8일(금) 20:00 YES24';
+
+    testWidgets('고른 오픈을 파는 곳으로 예매처도 바뀐다', (tester) async {
+      final stage = await paste(tester, twoShops);
+      await stage.tap(findWords('일반예매 · YES24 티켓'));
+      final ticket = await save(stage);
+      expect(ticket.source, SiteSource('ticket.yes24.com'));
+      expect(ticket.opening, OnceOpening.at(kst(2027, 1, 8, 20)));
+      await stage.close();
+    });
+
+    testWidgets('손으로 고른 예매처는 바꾸지 않는다', (tester) async {
+      final stage = await paste(tester, twoShops);
+      await stage.tapText('티켓링크');
+      await stage.tap(findWords('일반예매 · YES24 티켓'));
+      final ticket = await save(stage);
+      expect(ticket.source, SiteSource('www.ticketlink.co.kr'));
+      expect(ticket.opening, OnceOpening.at(kst(2027, 1, 8, 20)));
       await stage.close();
     });
 

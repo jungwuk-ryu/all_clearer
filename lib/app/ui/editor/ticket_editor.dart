@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../core/parse/notice_parser.dart';
+import '../../core/parse/notice_seller.dart';
 import '../../core/time/time_source.dart';
 import '../../core/timing/golden_timing.dart';
 import '../../core/timing/kst.dart';
@@ -111,6 +112,9 @@ class _TicketEditorState extends State<TicketEditor> {
 
   List<NoticeOpening> _found = const [];
 
+  /// 붙여넣은 글에서 읽은 예매처. 손으로 다른 곳을 고르면 그쪽을 따릅니다.
+  TimeSource? _readSource;
+
   /// 붙여넣은 글에서 오픈 시각까지 찾았는지.
   bool _filled = false;
 
@@ -213,11 +217,7 @@ class _TicketEditorState extends State<TicketEditor> {
   /// 공지에서 읽은 것으로 칸을 채웁니다.
   void _fill(Notice notice) {
     if (notice.title != null) _title.text = notice.title!;
-    if (notice.source != null) {
-      _source = notice.source;
-      _style = notice.site?.style ?? _style;
-      _url = notice.url?.toString();
-    }
+    if (notice.seller case final seller?) _sellAt(seller);
     _category = notice.category ?? _category;
     _captcha = notice.captcha;
     _filled = notice.hasTime;
@@ -227,18 +227,28 @@ class _TicketEditorState extends State<TicketEditor> {
     } else if (notice.repeat case final repeat?) {
       _every = repeat.unit;
       _time = repeat.second;
-      _doubt = notice.repeatGuessed ? _guessedHalf : null;
+      _doubt = notice.repeatGuessed ? _guessed : null;
     }
   }
 
-  static const _guessedHalf = '공지에 오전·오후나 연도가 없어 짐작했어요. 맞는지 확인해 주세요.';
+  static const _guessed = '글만으로는 분명하지 않아 짐작한 시각이에요. 맞는지 확인해 주세요.';
+
+  void _sellAt(NoticeSeller seller) {
+    _source = _readSource = seller.source;
+    _style = seller.site?.style ?? _style;
+    _url = seller.url?.toString();
+  }
 
   void _choose(NoticeOpening opening) {
     _setInstant(opening.at);
+    // 선예매와 일반예매를 다른 곳에서 팔기도 합니다.
+    if (opening.seller case final seller? when _source == _readSource) {
+      _sellAt(seller);
+    }
     _doubt = opening.doubtful
         ? '오픈이 아니라 공연이나 마감 시각 같아요. 맞는지 확인해 주세요.'
         : opening.guessed
-            ? _guessedHalf
+            ? _guessed
             : null;
   }
 
@@ -483,6 +493,12 @@ class _TicketEditorState extends State<TicketEditor> {
 
   Widget _choice(AppColors colors, NoticeOpening opening) {
     final selected = opening.at == _instant && _every == null;
+    final shops = {for (final o in _found) ?o.seller?.source};
+    final title = [
+      opening.label ?? '예매 오픈',
+      if (opening.seller case final seller? when shops.length > 1)
+        nameOfSource(seller.source),
+    ].join(' · ');
     return Padding(
       padding: const EdgeInsets.only(top: 6),
       child: Pressable(
@@ -500,7 +516,7 @@ class _TicketEditorState extends State<TicketEditor> {
             children: [
               Expanded(
                 child: Prose(
-                  opening.label ?? '예매 오픈',
+                  title,
                   style: AppText.bodyStrong.copyWith(
                       color: selected ? colors.background : colors.text),
                 ),
