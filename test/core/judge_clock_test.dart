@@ -81,6 +81,19 @@ void main() {
     expect(r.clock.offsetUs, closeTo(_truth + 300000, 3000));
   });
 
+  test('둘뿐이면 더 또렷하게 읽은 쪽을 따른다', () {
+    // 두 번째로 재던 중에 끊겼습니다.
+    for (final late in [330, 270]) {
+      final r = judgeClock(
+        _source,
+        _measured([_read(300), _read(late, maxErrorMs: 50, bracketMs: 90)]),
+        _standard(),
+      );
+      expect(r.verdict, ClockVerdict.skewed);
+      expect(r.clock.offsetUs, _truth + 300000);
+    }
+  });
+
   test('흐릿하게 읽은 것뿐이면 맞는지 틀리는지 말하지 않는다', () {
     final blurred = _read(120, maxErrorMs: 400, bracketMs: 700);
     final r = judgeClock(_source, _measured([blurred]), _standard());

@@ -14,7 +14,7 @@ const { DateProber, tcpRtt } = require("./prober");
  *
  * - `?ping=1&v=2` → `{receivedAt, sentAt}` 이 함수의 시각(ms)
  * - `?url=…&v=2` → `{readings: [{offsetMs, errorMs, maxErrorMs, bracketMs, samples}], agreement, steps}`
- *   재는 동안 `{requests, errorMs, rttMs, readings}`를 한 줄씩 먼저 보냅니다.
+ *   재는 동안 `{requests, errorMs, rttMs, readings?}`를 한 줄씩 먼저 보냅니다.
  * - `?url=…` → `{serverTime}` 1.x 웹 앱이 쓰던 형식
  *
  * 실패하면 `{error}`에 이유를 담습니다.

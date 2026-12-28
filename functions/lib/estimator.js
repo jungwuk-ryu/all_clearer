@@ -134,6 +134,14 @@ class BoundaryEstimator {
     this.cached = null;
   }
 
+  /**
+   * 초가 넘어가는 것을 보았는지. 캐시에 담긴 응답은 몇 번을 읽어도 같은 `Date`를
+   * 내놓으므로, 그 전까지 읽은 것은 시계라고 믿을 수 없습니다.
+   */
+  get hasTicked() {
+    return this.probes.some((p) => p.date !== this.probes[0].date);
+  }
+
   get minRtt() {
     return this.probes.length ? Math.min(...this.probes.map(rtt)) : 0;
   }
@@ -193,7 +201,7 @@ class BoundaryEstimator {
   }
 
   converged({ target, evidenceTarget }) {
-    if (this.probes.length < 4) return false;
+    if (this.probes.length < 4 || !this.hasTicked) return false;
     const { posterior, evidence } = this;
     return (
       posterior.quantile(0.9) - posterior.quantile(0.1) <= target &&

@@ -20,8 +20,12 @@ class SyncProgress {
   final int errorUs;
   final int rttUs;
 
-  /// 여기서 그만두면 남는 결과. 중계 함수처럼 끝나야만 알려 주는 쪽에서는 비어 있습니다.
+  /// 여기서 그만두면 남는 결과. 아직 믿을 만한 것이 없으면 비어 있습니다.
   final SiteMeasurement? soFar;
+
+  /// 읽던 것이 시계가 아니어서 버리고 처음부터 다시 잴 때의 상황.
+  SyncProgress get discarded =>
+      SyncProgress(requests: requests, errorUs: 500000, rttUs: rttUs);
 }
 
 /// 연결 하나로 읽은 서버 시계.
@@ -103,10 +107,13 @@ class SiteMeasurement {
   /// 연결을 바꿔 가며 재도 늘 같은 시각을 알려 주는지.
   bool get isSteady => spreadUs <= 80000;
 
-  /// 서버마다 조금씩 다른 시계의 가운데.
+  /// 서버마다 조금씩 다른 시계의 가운데. 짝수라 가운데가 둘이면 더 또렷하게 읽은
+  /// 쪽입니다.
   ServerReading get middle {
     final sorted = clear;
-    return sorted[sorted.length ~/ 2];
+    final a = sorted[(sorted.length - 1) ~/ 2];
+    final b = sorted[sorted.length ~/ 2];
+    return a.maxErrorUs < b.maxErrorUs ? a : b;
   }
 }
 

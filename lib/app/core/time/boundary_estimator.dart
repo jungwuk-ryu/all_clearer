@@ -127,6 +127,10 @@ class BoundaryEstimator {
   List<DateProbe> get probes => List.unmodifiable(_probes);
   bool get isEmpty => _probes.isEmpty;
 
+  /// 초가 넘어가는 것을 보았는지. 캐시에 담긴 응답은 몇 번을 읽어도 같은 `Date`를
+  /// 내놓으므로, 그 전까지 읽은 것은 시계라고 믿을 수 없습니다.
+  bool get hasTicked => _probes.any((p) => p.dateUs != _probes.first.dateUs);
+
   void add(DateProbe probe) {
     _probes.add(probe);
     _cached = null;
@@ -202,8 +206,11 @@ class BoundaryEstimator {
   }
 
   /// 충분히 좁혀졌는지. 가정이 아니라 측정값으로 양쪽이 모두 막혀 있어야 합니다.
+  ///
+  /// 한 초의 처음과 끝을 읽으면 넘어가는 것을 보지 않고도 좁혀집니다. 그래도 캐시된
+  /// 응답이 아닌지는 한 번 더 물어봐야 압니다.
   bool converged({required int targetUs, required int evidenceUs}) {
-    if (_probes.length < 4) return false;
+    if (_probes.length < 4 || !hasTicked) return false;
     final posterior = _posterior;
     return posterior.quantile(.9) - posterior.quantile(.1) <= targetUs &&
         _evidence!.width <= evidenceUs;

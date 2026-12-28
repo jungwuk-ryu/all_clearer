@@ -211,7 +211,7 @@ class FakeBackend implements SyncBackend {
   int siteCalls = 0;
   SyncFailure? failure;
 
-  /// 사이트를 재는 데 걸리는 시간. 마감이 먼저 오면 거기서 끝냅니다.
+  /// 사이트를 재는 데 걸리는 시간. 그만두라고 하면 거기서 끝냅니다.
   Duration takes = Duration.zero;
 
   /// 이만큼 재고 나면 도중에 그만두어도 쓸 만한 결과가 남습니다. 비워 두면 끝까지 재야만
@@ -246,8 +246,7 @@ class FakeBackend implements SyncBackend {
     var stopped = false;
     enough?.then((_) => stopped = true);
     final began = clock.nowUs();
-    final end = math.min(
-        began + takes.inMicroseconds, plan.deadlineUs ?? 1 << 60);
+    final end = began + takes.inMicroseconds;
     while (!stopped && clock.nowUs() < end) {
       await Future<void>.delayed(Duration(
           microseconds: math.min(500000, end - clock.nowUs())));

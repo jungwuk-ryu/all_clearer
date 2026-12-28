@@ -16,7 +16,7 @@ class SimServer implements DateProber {
     this.jitterUs = 2500,
     this.spikeChance = 0.06,
     this.skews = const [0],
-    this.frozen = false,
+    this.cacheUs = 0,
     this.lossChance = 0,
     this.lagUs = 0,
   });
@@ -32,13 +32,16 @@ class SimServer implements DateProber {
 
   /// 로드밸런서 뒤 서버들의 시계 차이.
   final List<int> skews;
-  final bool frozen;
+
+  /// 응답을 이 시간 동안 캐시해 두고 되풀이하는 서버.
+  final int cacheUs;
   final double lossChance;
 
   /// Date 문자열을 만들어 두고 이 시간만큼 재사용하는 서버(일부 WAS)의 지연.
   final int lagUs;
   int requests = 0;
-  int? _frozenDate;
+  int? _cached;
+  int _cachedUntil = 0;
 
   int _jitter() {
     // 지연은 한쪽으로만 늘어나는 꼬리를 가집니다.
@@ -64,7 +67,13 @@ class SimServer implements DateProber {
     final server = stamped + thetaUs + skews[random.nextInt(skews.length)];
     final lag = lagUs == 0 ? 0 : random.nextInt(lagUs);
     var date = ((server - lag) ~/ 1000000) * 1000000;
-    if (frozen) date = _frozenDate ??= date;
+    if (cacheUs > 0) {
+      if (stamped >= _cachedUntil) {
+        _cached = date;
+        _cachedUntil = stamped + cacheUs;
+      }
+      date = _cached!;
+    }
     clock.us = stamped + downUs + _jitter();
     return DateProbe(sentUs: sent, receivedUs: clock.us, dateUs: date);
   }

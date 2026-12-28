@@ -17,6 +17,9 @@ class _Backend extends FakeBackend {
   Object? error;
   Completer<void>? gate;
 
+  /// 가장 최근에 재기 시작한 쪽에 도중 상황을 알리는 길.
+  void Function(SyncProgress progress)? report;
+
   /// 문이 열리기 전에 알려 주는 중간 결과를 얼마나 또렷하게 읽었는지.
   int? hintBracketUs;
 
@@ -50,16 +53,8 @@ class _Backend extends FakeBackend {
           );
   }
 
-  @override
-  Future<SiteMeasurement> measureSite(
-    SiteSource site, {
-    SamplingPlan plan = const SamplingPlan(),
-    void Function(SyncProgress progress)? onProgress,
-    Future<void>? enough,
-  }) async {
-    this.plan = plan;
-    if (hintBracketUs case final bracket?) {
-      onProgress?.call(SyncProgress(
+  /// [bracket] 폭까지 좁힌 도중 상황.
+  SyncProgress hint(int bracket) => SyncProgress(
         requests: 5,
         errorUs: 9000,
         rttUs: rttUs,
@@ -80,8 +75,18 @@ class _Backend extends FakeBackend {
           agreement: 1,
           steps: const [500000, 9000],
         ),
-      ));
-    }
+      );
+
+  @override
+  Future<SiteMeasurement> measureSite(
+    SiteSource site, {
+    SamplingPlan plan = const SamplingPlan(),
+    void Function(SyncProgress progress)? onProgress,
+    Future<void>? enough,
+  }) async {
+    this.plan = plan;
+    report = onProgress;
+    if (hintBracketUs case final bracket?) onProgress?.call(hint(bracket));
     await gate?.future;
     during?.call();
     if (error case final e?) {
@@ -357,7 +362,6 @@ void main() {
       final result = state.sync();
       await pumpEventQueue();
       expect(state.isMeasuring, isTrue);
-      expect(state.hasEnough, isTrue);
       state.settle();
       expect((await result).verdict, ClockVerdict.skewed);
       expect(state.phase, SyncPhase.ready);
@@ -377,7 +381,6 @@ void main() {
     test('쓸 만한 것이 없으면 표준시로 센다', () async {
       final result = state.sync();
       await pumpEventQueue();
-      expect(state.hasEnough, isFalse);
       state.settle();
       expect((await result).verdict, ClockVerdict.standardOnly);
       expect((await result).failure, SyncFailure.timeout);
@@ -400,12 +403,82 @@ void main() {
     });
 
     test('재고 있지 않으면 아무 일도 없다', () async {
-      state.settle();
+      state
+        ..settle()
+        ..useDraft();
       backend.gate!.complete();
       await state.sync();
-      state.settle();
+      state
+        ..settle()
+        ..useDraft();
       expect(state.result!.failure, isNull);
+      expect(state.isDraft, isFalse);
       expect(state.clock.offsetUs, closeTo(offset + 2310000, 1000));
+    });
+
+    test('다 재기 전에도 지금까지 읽은 것으로 센다', () async {
+      final result = state.sync();
+      await pumpEventQueue();
+      state.useDraft();
+      expect(state.result, isNull, reason: '아직 읽은 것이 없다');
+      expect(state.clock.offsetUs, offset);
+
+      // 흐릿하게 읽은 것으로는 세지 않습니다.
+      backend.report!(backend.hint(400000));
+      expect(state.isDraft, isFalse);
+      backend.report!(backend.hint(90000));
+      expect(state.isDraft, isTrue);
+      expect(state.isMeasuring, isTrue);
+      expect(state.result!.verdict, ClockVerdict.skewed);
+      expect(state.clock.offsetUs, offset + 2310000);
+      expect(state.ownerFor(ClockBasis.auto), ClockOwner.server);
+      expect(state.triedAtUs, isNull);
+
+      backend
+        ..serverAheadUs = 2340000
+        ..gate!.complete();
+      await result;
+      expect(state.isDraft, isFalse);
+      expect(state.clock.offsetUs, closeTo(offset + 2340000, 1000));
+    });
+
+    test('급하지 않으면 다 잴 때까지 기다린다', () async {
+      final result = state.sync();
+      await pumpEventQueue();
+      backend.report!(backend.hint(18000));
+      expect(state.result, isNull);
+      expect(state.clock.offsetUs, offset);
+      backend.gate!.complete();
+      await result;
+    });
+
+    test('읽던 것이 캐시된 응답이었으면 표준시로 돌아간다', () async {
+      state.sync().ignore();
+      await pumpEventQueue();
+      state.useDraft();
+      backend.report!(backend.hint(18000));
+      expect(state.clock.offsetUs, offset + 2310000);
+      backend.report!(backend.hint(18000).discarded);
+      expect(state.result, isNull);
+      expect(state.clock.offsetUs, offset);
+      state.settle();
+      await pumpEventQueue();
+      expect(state.result!.failure, SyncFailure.timeout);
+    });
+
+    test('먼저 재어 둔 것이 있으면 그것으로 센다', () async {
+      backend.gate!.complete();
+      await state.sync();
+      backend
+        ..gate = Completer()
+        ..serverAheadUs = 2380000
+        ..hintBracketUs = 90000;
+      state.sync(force: true).ignore();
+      await pumpEventQueue();
+      state.useDraft();
+      expect(state.isDraft, isFalse);
+      expect(state.clock.offsetUs, closeTo(offset + 2310000, 1000));
+      state.settle();
     });
   });
 
@@ -528,6 +601,34 @@ void main() {
       expect(web.siteCalls, 2);
       expect(state.result!.failure, isNull);
       expect(state.clock.offsetUs, offset + asleepUs);
+    });
+
+    test('끊긴 연결을 기다리지 않고 바로 다시 재고, 뒤늦은 소식은 흘려듣는다', () async {
+      final state = napping.stateOf(site);
+      await napping.standard();
+      web
+        ..gate = Completer()
+        ..hintBracketUs = 18000;
+      final result = state.sync();
+      await pumpEventQueue();
+      final late = web.report!;
+
+      web.gate = Completer();
+      sleep(const Duration(seconds: 40));
+      napping.dropIfSlept();
+      await pumpEventQueue();
+      expect(web.plan, isNotNull);
+      expect(web.report, isNot(same(late)), reason: '처음 것은 아직 답이 없다');
+      expect(state.progress!.requests, 5);
+
+      const stale = SyncProgress(requests: 11, errorUs: 7000, rttUs: 1);
+      late(stale);
+      expect(state.progress!.requests, 5);
+      web.gate!.complete();
+      await result;
+      expect(state.clock.offsetUs, offset + asleepUs);
+      late(stale);
+      expect(state.phase, SyncPhase.ready);
     });
 
     test('폰의 시계가 고쳐진 것으로는 버리지 않는다', () async {

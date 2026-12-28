@@ -37,15 +37,17 @@ class WebSyncBackend implements SyncBackend {
       );
 
   /// 중계 함수는 한 줄에 하나씩 JSON을 보냅니다. 재는 동안의 상황이 먼저 오고
-  /// ([onProgress]), 마지막 줄이 결과입니다.
+  /// ([onProgress]), 마지막 줄이 결과입니다. [enough]가 끝나면 듣다가도 그만둡니다.
   Future<_Reply> _get(
     Map<String, String> query, {
     void Function(Map<String, dynamic> progress)? onProgress,
+    Future<void>? enough,
   }) async {
     try {
       final sent = _clock.nowUs();
-      final response =
-          await _client.send(http.Request('GET', _call(query))).timeout(_timeout);
+      final response = await _client
+          .send(http.AbortableRequest('GET', _call(query), abortTrigger: enough))
+          .timeout(_timeout);
       final received = _clock.nowUs();
       if (response.statusCode != 200) {
         throw await _failureOf(response);
@@ -116,17 +118,22 @@ class WebSyncBackend implements SyncBackend {
     final reply = await _get(
       {'url': '${site.uri}'},
       onProgress: (p) {
-        if (syncing == null && p['readings'] is List) {
+        if (syncing == null) {
           (syncing = _relayClock()).then((clock) => relay = clock).ignore();
         }
         steps.add(p['errorMs'] as num? ?? 0);
+        final clock = relay;
         onProgress?.call(SyncProgress(
           requests: (p['requests'] as num?)?.toInt() ?? 0,
           errorUs: _us(p['errorMs']),
           rttUs: _us(p['rttMs']),
-          soFar: relay == null ? null : _read({...p, 'steps': steps}, relay!),
+          // 믿을 만한 것을 읽기 전에는 결과를 싣지 않고 보냅니다.
+          soFar: clock == null || p['readings'] is! List
+              ? null
+              : _read({...p, 'steps': steps}, clock),
         ));
       },
+      enough: enough,
     );
     final readings = reply.body['readings'];
     if (readings is! List || readings.isEmpty) {
@@ -198,7 +205,7 @@ class WebSyncBackend implements SyncBackend {
           requests: e.probes.length,
           errorUs: now.errorUs,
           rttUs: now.minRttUs,
-          soFar: summary(now),
+          soFar: e.hasTicked ? summary(now) : null,
         ));
       },
     );

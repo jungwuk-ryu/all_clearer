@@ -188,11 +188,63 @@ void main() {
     await run(const Duration(milliseconds: 10400));
     expect(session.phase, LivePhase.count, reason: '표준시로 세는 중');
     expect(session.clock.offsetUs, world.backend.offsetUs);
-    // 쓸 만한 것이 나오면 더 기다리지 않습니다.
+    // 다 재지 않았어도 쓸 만한 것이 나오면 그것으로 셉니다.
     await run(const Duration(milliseconds: 1500));
     expect(session.clock.offsetUs,
         closeTo(world.backend.offsetUs + 2310000, 1000));
+    expect(session.state.isMeasuring, isTrue);
     expect(world.sound.cues.last.atUs, session.beatAtUs);
+    await run(const Duration(seconds: 5));
+    expect(session.state.isMeasuring, isFalse);
+  });
+
+  test('덜 읽은 시계로 세기 시작했으면 6초 전까지 마저 재서 한 번만 바로잡는다', () async {
+    world.backend
+      ..serverAheadUs = 140000
+      ..takes = const Duration(seconds: 40)
+      ..usableAfter = const Duration(seconds: 3);
+    final session = open(concertTicket(world.nowUs + 16 * 1000000));
+    final beats = <int>{session.beatAtUs};
+    session.addListener(() => beats.add(session.beatAtUs));
+    await run(const Duration(seconds: 5));
+    expect(session.state.isDraft, isTrue);
+    final rough = session.beatAtUs;
+    // 마저 재 보니 60ms 더 앞서 있었습니다.
+    world.backend.serverAheadUs = 200000;
+    await run(const Duration(seconds: 4));
+    expect(session.beatAtUs, rough, reason: '세는 동안에는 흔들지 않는다');
+    await run(const Duration(milliseconds: 1500));
+    expect(session.state.isMeasuring, isFalse);
+    expect(session.beatAtUs, rough - 60000);
+    expect(world.sound.cues.last.atUs, session.beatAtUs);
+    await run(const Duration(seconds: 5));
+    expect(beats, hasLength(3), reason: '표준시, 덜 읽은 것, 다 읽은 것');
+  });
+
+  test('오픈이 코앞인데 재지 못했으면 될 때까지 몇 초마다 다시 물어본다', () async {
+    world.backend.failure = SyncFailure.offline;
+    final session = open(concertTicket(world.nowUs + 40 * 1000000));
+    await run(const Duration(milliseconds: 4500));
+    expect(world.backend.siteCalls, 1, reason: '방금 실패한 것을 바로 또 부르지 않는다');
+    await run(const Duration(seconds: 11));
+    expect(world.backend.siteCalls, 4);
+    world.backend
+      ..failure = null
+      ..serverAheadUs = 2310000;
+    await run(const Duration(seconds: 6));
+    expect(world.backend.siteCalls, 5);
+    expect(session.clock.offsetUs,
+        closeTo(world.backend.offsetUs + 2310000, 1000));
+    // 한 번 쟀으면 그만입니다.
+    await run(const Duration(seconds: 12));
+    expect(world.backend.siteCalls, 5);
+  });
+
+  test('시각을 알려 주지 않는 서버에는 자꾸 묻지 않는다', () async {
+    world.backend.failure = SyncFailure.noDate;
+    open(concertTicket(world.nowUs + 40 * 1000000));
+    await run(const Duration(seconds: 30));
+    expect(world.backend.siteCalls, lessThanOrEqualTo(2));
   });
 
   group('첫 화면이 먼저 재기 시작한 것도', () {
@@ -204,7 +256,7 @@ void main() {
       return open(ticket);
     }
 
-    test('박자가 시작되기 전에 마무리한다', () async {
+    test('박자가 시작되기 전에 지금까지 읽은 것으로 센다', () async {
       world.backend
         ..serverAheadUs = 2310000
         ..takes = const Duration(seconds: 109)
@@ -217,6 +269,7 @@ void main() {
           closeTo(world.backend.offsetUs + 2310000, 1000));
       final beat = session.beatAtUs;
       await run(const Duration(seconds: 9));
+      expect(session.state.isMeasuring, isFalse);
       expect(session.beatAtUs, beat);
       expect(world.sound.cues.last.atUs, beat);
       expect(world.backend.siteCalls, 1);

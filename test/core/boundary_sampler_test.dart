@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:allclearer/app/core/time/boundary_estimator.dart';
 import 'package:allclearer/app/core/time/boundary_sampler.dart';
 import 'package:allclearer/app/core/time/clock_fix.dart';
 import 'package:allclearer/app/core/time/monotonic_clock.dart';
@@ -129,23 +131,72 @@ void main() {
     await expectLater(
       runTrial(7,
           build: (c, r, t) =>
-              SimServer(clock: c, random: r, thetaUs: t, frozen: true)),
+              SimServer(clock: c, random: r, thetaUs: t, cacheUs: 1 << 50)),
       throwsA(isA<SyncException>()
           .having((e) => e.reason, 'reason', SyncFailure.staleDate)),
     );
   });
 
-  test('마감 시각을 넘기지 않는다', () async {
-    final clock = ManualClock(5000000);
-    final server = SimServer(
-        clock: clock, random: math.Random(3), thetaUs: 1790000000000000);
-    final deadline = clock.us + 1500000;
-    await sampleBoundary(
-      clock: clock,
-      prober: server,
-      plan: SamplingPlan(deadlineUs: deadline),
-    );
-    expect(clock.us, lessThan(deadline + 400000));
+  test('재는 사이에 새로 캐시되어 Date가 한 번 넘어가도 속지 않는다', () async {
+    for (var seed = 0; seed < 40; seed++) {
+      await expectLater(
+        runTrial(seed,
+            withPrior: seed.isEven,
+            build: (c, r, t) => SimServer(
+                clock: c,
+                random: r,
+                thetaUs: t,
+                cacheUs: 3000000 + r.nextInt(5000000))),
+        throwsA(isA<SyncException>()
+            .having((e) => e.reason, 'reason', SyncFailure.staleDate)),
+      );
+    }
+  });
+
+  group('도중에 그만두면', () {
+    /// 요청을 [after]번 보내고 그만둡니다.
+    Future<(SimServer, BoundaryEstimator?)> stop(int seed, int after) async {
+      final clock = ManualClock(5000000);
+      final server = SimServer(
+          clock: clock,
+          random: math.Random(seed),
+          thetaUs: 1790000000000000 + seed * 137000);
+      final enough = Completer<void>();
+      try {
+        final read = await sampleBoundary(
+          clock: clock,
+          prober: server,
+          enough: enough.future,
+          onProgress: (e) {
+            if (e.probes.length == after) enough.complete();
+          },
+        );
+        return (server, read);
+      } on SyncException catch (e) {
+        expect(e.reason, SyncFailure.timeout);
+        return (server, null);
+      }
+    }
+
+    test('다음 요청을 보내지 않는다', () async {
+      for (var seed = 0; seed < 20; seed++) {
+        final (server, _) = await stop(seed, 4);
+        expect(server.requests, 4);
+      }
+    });
+
+    test('초가 넘어가는 것을 보지 못한 것은 결과로 치지 않는다', () async {
+      var unseen = 0;
+      for (var seed = 0; seed < 40; seed++) {
+        final (_, read) = await stop(seed, 2);
+        if (read == null) {
+          unseen++;
+        } else {
+          expect(read.probes.first.dateUs, isNot(read.probes.last.dateUs));
+        }
+      }
+      expect(unseen, inInclusiveRange(5, 35));
+    });
   });
 
   group('consensus', () {

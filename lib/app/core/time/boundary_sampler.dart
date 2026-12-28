@@ -48,12 +48,11 @@ class SamplingPlan {
     this.targetUs = 7000,
     this.evidenceUs = 30000,
     this.maxFailures = 3,
-    this.deadlineUs,
     this.guesses = const [],
   });
 
   /// 오픈이 가까울 때 다시 맞추는 가벼운 측정.
-  const SamplingPlan.refresh({this.deadlineUs, this.guesses = const []})
+  const SamplingPlan.refresh({this.guesses = const []})
       : maxProbes = 8,
         maxProbesWhenDoubtful = 10,
         targetUs = 12000,
@@ -71,9 +70,6 @@ class SamplingPlan {
   /// 가정 없이 측정값만으로 막은 구간이 이 폭보다 좁아야 멈춥니다.
   final int evidenceUs;
   final int maxFailures;
-
-  /// 이 단조 시각을 넘기면 있는 결과로 마무리합니다.
-  final int? deadlineUs;
   final List<ClockGuess> guesses;
 
   SamplingPlan copyWith({
@@ -88,7 +84,6 @@ class SamplingPlan {
         targetUs: targetUs ?? this.targetUs,
         evidenceUs: evidenceUs ?? this.evidenceUs,
         maxFailures: maxFailures,
-        deadlineUs: deadlineUs,
         guesses: guesses ?? this.guesses,
       );
 }
@@ -104,19 +99,18 @@ Future<BoundaryEstimator> sampleBoundary({
 }) async {
   final estimator =
       BoundaryEstimator(guesses: plan.guesses, networkRttUs: networkRttUs);
-  final deadline = plan.deadlineUs;
   var stopped = false;
   enough?.then((_) => stopped = true);
   var failures = 0;
   SyncException? lastError;
 
-  while (true) {
+  while (!stopped) {
     final count = estimator.probes.length;
     if (count >= plan.maxProbes) {
-      final doubtful = estimator.estimate()!.agreement < .9;
+      final doubtful =
+          !estimator.hasTicked || estimator.estimate()!.agreement < .9;
       if (!doubtful || count >= plan.maxProbesWhenDoubtful) break;
     }
-    if (stopped || deadline != null && clock.nowUs() > deadline) break;
     if (estimator.converged(
         targetUs: plan.targetUs, evidenceUs: plan.evidenceUs)) {
       break;
@@ -124,12 +118,14 @@ Future<BoundaryEstimator> sampleBoundary({
 
     try {
       await prober.prepare();
+      if (stopped) break;
       final sendAt =
           estimator.planNextSend(clock.nowUs(), evidenceUs: plan.evidenceUs);
-      if (deadline != null && sendAt > deadline) break;
-      estimator.add(await prober.send(sendAt));
+      final repeat = _Repeat.of(estimator.probes);
+      estimator.add(await prober.send(
+          repeat.isOdd ? math.max(sendAt, repeat.proofUs) : sendAt));
       failures = 0;
-      if (_looksFrozen(estimator.probes)) {
+      if (_Repeat.of(estimator.probes).isFrozen) {
         throw const SyncException(SyncFailure.staleDate);
       }
       onProgress?.call(estimator);
@@ -143,16 +139,33 @@ Future<BoundaryEstimator> sampleBoundary({
     }
   }
 
-  if (estimator.isEmpty) {
-    throw lastError ?? const SyncException(SyncFailure.timeout);
-  }
-  return estimator;
+  if (estimator.hasTicked) return estimator;
+  if (failures > 0) throw lastError!;
+  throw SyncException(stopped ? SyncFailure.timeout : SyncFailure.staleDate);
 }
 
-/// 2초 넘게 지켜봤는데 `Date`가 한 번도 바뀌지 않았다면 캐시된 응답입니다.
-bool _looksFrozen(List<DateProbe> probes) {
-  if (probes.length < 3) return false;
-  final dates = probes.map((p) => p.dateUs);
-  final elapsed = probes.last.sentUs - probes.first.receivedUs;
-  return elapsed > 2200000 && dates.reduce(math.max) == dates.reduce(math.min);
+/// 마지막에 읽은 `Date`가 얼마나 오래 되풀이되었는지.
+class _Repeat {
+  const _Repeat(this.sinceUs, this.forUs);
+
+  factory _Repeat.of(List<DateProbe> probes) {
+    if (probes.isEmpty) return const _Repeat(0, 0);
+    final last = probes.last;
+    final first = probes.firstWhere((p) => p.dateUs == last.dateUs);
+    return _Repeat(first.receivedUs, last.sentUs - first.receivedUs);
+  }
+
+  final int sinceUs;
+  final int forUs;
+
+  /// 흐르는 시계는 한 초에 1초까지만 머뭅니다. `Date`를 재사용하는 서버라도 2초를
+  /// 넘지는 않으므로, 그보다 오래 그대로라면 캐시된 응답입니다.
+  static const _limitUs = 2200000;
+
+  bool get isFrozen => forUs > _limitUs;
+
+  /// 1초 넘게 그대로라면 거의 캐시된 응답입니다. 헛되이 더 묻지 않고, 틀림없이 알 수
+  /// 있는 때([proofUs])까지 기다렸다가 한 번만 더 물어봅니다.
+  bool get isOdd => forUs > 1000000;
+  int get proofUs => sinceUs + _limitUs + 1000;
 }

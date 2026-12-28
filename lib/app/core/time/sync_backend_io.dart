@@ -148,8 +148,9 @@ Future<SiteMeasurement> measureSiteDirectly(
 
   final readings = <ServerReading>[];
   final steps = <int>[];
-  var requests = 0;
   BoundaryEstimate? first;
+  SyncProgress? progress;
+  void report(SyncProgress next) => onProgress?.call(progress = next);
 
   SiteMeasurement summary(
           BoundaryEstimate first, List<ServerReading> readings) =>
@@ -175,6 +176,8 @@ Future<SiteMeasurement> measureSiteDirectly(
       clientFactory: clientFactory,
     );
     final isFirst = first == null;
+    final before = progress?.requests ?? 0;
+    if (isFirst) steps.clear();
     try {
       final estimator = await sampleBoundary(
         clock: clock,
@@ -186,14 +189,18 @@ Future<SiteMeasurement> measureSiteDirectly(
           final now = e.estimate();
           if (now == null) return;
           if (isFirst) steps.add(now.errorUs);
-          onProgress?.call(SyncProgress(
-            requests: requests + e.probes.length,
+          report(SyncProgress(
+            requests: before + e.probes.length,
             errorUs: now.errorUs,
             rttUs: now.minRttUs,
-            // 확인하려고 다시 잰 것은 다 잰 뒤에야 보탭니다.
-            soFar: isFirst
-                ? summary(now, [ServerReading.of(now)])
-                : summary(first!, readings),
+            // 확인하던 중에 끊겨도, 서버마다 시계가 다른지는 여기까지로 가려집니다.
+            soFar: switch ([
+              ...readings,
+              if (e.hasTicked) ServerReading.of(now),
+            ]) {
+              [] => null,
+              final known => summary(first ?? now, known),
+            },
           ));
         },
       );
@@ -201,7 +208,6 @@ Future<SiteMeasurement> measureSiteDirectly(
       if (estimate == null) {
         throw const SyncException(SyncFailure.other, 'no estimate');
       }
-      requests += estimate.samples;
       readings.add(ServerReading.of(estimate));
       return estimate;
     } finally {
@@ -220,6 +226,7 @@ Future<SiteMeasurement> measureSiteDirectly(
       lastError = e;
       // 경로를 바꿔서 나아질 문제가 아니면 바로 포기합니다.
       if (e.reason == SyncFailure.offline) break;
+      if (progress case final last?) report(last.discarded);
     }
   }
   if (first == null || workingPath == null) {
@@ -237,9 +244,7 @@ Future<SiteMeasurement> measureSiteDirectly(
           measuredAtUs: clock.nowUs(),
         )));
     if (!expected) {
-      for (var i = 0; i < 2; i++) {
-        final deadline = plan.deadlineUs;
-        if (stopped || deadline != null && clock.nowUs() > deadline) break;
+      for (var i = 0; i < 2 && !stopped; i++) {
         try {
           await measureOnce(
             workingPath,

@@ -178,7 +178,7 @@ void main() {
     final service = ClockService(backend: _KnownStandard(standard));
     final state = service.stateOf(server.source);
     final result = state.sync();
-    while (!state.hasEnough) {
+    while (!(state.progress?.soFar?.middle.isSharp ?? false)) {
       await Future<void>.delayed(const Duration(milliseconds: 20));
     }
     final watch = Stopwatch()..start();
@@ -197,6 +197,31 @@ void main() {
     expect(server.requests, asked);
   });
 
+  test('캐시된 경로에서 읽은 것은 도중에도 내놓지 않는다', () async {
+    final server = await ClockServer.start(
+        aheadUs: (r) => r.uri.path == '/' ? 0 : -3600000000,
+        customize: (request, response) {
+          if (request.uri.path == '/') return;
+          response.headers.set('date', 'Mon, 21 Dec 2026 11:00:00 GMT');
+        });
+    addTearDown(server.stop);
+    final seen = <SyncProgress>[];
+    final measured =
+        await backend.measureSite(server.source, onProgress: seen.add);
+    expect(server.paths, {'/favicon.ico', '/'});
+    expect((measured.readings.single.offsetUs - wallOffset()).abs(),
+        lessThan(8000));
+    for (final p in seen) {
+      if (p.soFar?.middle case final read?) {
+        expect((read.offsetUs - wallOffset()).abs(), lessThan(1000000));
+      }
+    }
+    expect(seen.first.soFar, isNull);
+    expect(seen.last.soFar!.steps.length, lessThan(seen.length));
+    // 버린 경로에 보낸 요청도 셉니다. 캐시된 것을 알아챈 마지막 하나만 빠집니다.
+    expect(seen.last.requests, server.requests - 1);
+  });
+
   test('연결마다 Date가 다르게 늦는 서버를 알아본다', () async {
     // IIS처럼 서버마다 다른 위상으로 Date를 갱신하는 상황.
     final lags = <int, int>{};
@@ -213,6 +238,30 @@ void main() {
     expect(measured.readings, hasLength(3));
     expect(result.verdict, ClockVerdict.lagging);
     expect(result.clock.offsetUs, standard.clock.offsetUs);
+  }, timeout: const Timeout(Duration(seconds: 60)));
+
+  test('확인하던 중에 끊겨도 서버마다 시계가 다른 것은 알아본다', () async {
+    final ports = <int>[];
+    final server = await ClockServer.start(aheadUs: (request) {
+      final port = request.connectionInfo!.remotePort;
+      if (!ports.contains(port)) ports.add(port);
+      // 처음 연결된 서버만 0.9초 빠릅니다.
+      return ports.indexOf(port) == 0 ? 900000 : 0;
+    });
+    addTearDown(server.stop);
+    final standard = standardNow();
+    final service = ClockService(backend: _KnownStandard(standard));
+    final state = service.stateOf(server.source);
+    final result = state.sync();
+    while ((state.progress?.soFar?.clear.length ?? 0) < 2) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    expect(state.isMeasuring, isTrue);
+    state.settle();
+    final settled = await result;
+    expect(settled.failure, isNull);
+    expect(settled.verdict, ClockVerdict.unstable);
+    expect(settled.clock.offsetUs, standard.clock.offsetUs);
   }, timeout: const Timeout(Duration(seconds: 60)));
 
   test('캐시된 파비콘이면 다른 경로로 다시 잰다', () async {

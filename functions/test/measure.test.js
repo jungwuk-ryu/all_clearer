@@ -20,8 +20,11 @@ function mulberry(seed) {
   };
 }
 
-/** 시간이 저절로 흐르지 않는 가상의 세상. 서버는 1초 단위 Date만 알려 줍니다. */
-function world({ seed, aheadUs = 0, lagUs = 0, frozen = false }) {
+/**
+ * 시간이 저절로 흐르지 않는 가상의 세상. 서버는 1초 단위 Date만 알려 줍니다.
+ * `frozen`에 든 경로는 한 시간 전에 캐시해 둔 응답을 되풀이합니다.
+ */
+function world({ seed, aheadUs = 0, lagUs = 0, frozen = [] }) {
   const random = mulberry(seed);
   const jitter = () =>
     Math.round(-Math.log(1 - random()) * 2500) +
@@ -32,8 +35,8 @@ function world({ seed, aheadUs = 0, lagUs = 0, frozen = false }) {
     now: () => clock.us,
   };
   const server = { requests: 0, connections: 0 };
-  let first = null;
-  const connect = () => {
+  const cached = Math.floor((clock.us + clock.wallOffset) / 1e6 - 3600) * 1e6;
+  const connect = (path) => {
     server.connections++;
     return {
       prepare: async () => {
@@ -46,7 +49,7 @@ function world({ seed, aheadUs = 0, lagUs = 0, frozen = false }) {
         clock.us += 9000 + jitter() + 1500;
         const lag = Math.floor(random() * lagUs);
         let date = Math.floor((clock.us + clock.wallOffset + aheadUs - lag) / 1e6) * 1e6;
-        if (frozen) date = first ??= date;
+        if (frozen.includes(path)) date = cached;
         clock.us += 8000 + jitter();
         return { sent, received: clock.us, date };
       },
@@ -101,17 +104,62 @@ test("도중에 그만두어도 쓸 수 있도록 거기까지의 결과를 함�
   const site = world({ seed: 3, aheadUs: 2310000 });
   const seen = [];
   const { readings } = await measure(site, (progress) => seen.push(progress.readings));
-  // 첫 연결로 재는 동안에는 점점 또렷해지고, 확인하는 동안에는 다 잰 것만 담깁니다.
+  // 첫 연결로 재는 동안에는 점점 또렷해집니다.
   const first = readings[0].samples;
-  const width = seen.map(([r]) => r.bracketMs);
-  assert.ok(width[0] > 900 && width[first - 1] < 60);
+  const known = seen.findIndex((partial) => partial);
+  assert.ok(known > 0 && known < 4, "초가 넘어가기 전에는 아무것도 모른다");
+  const width = seen.map((partial) => partial?.[0].bracketMs ?? 1000);
+  assert.ok(width[known] > 60 && width[first - 1] < 60);
   assert.deepEqual(seen[first - 1], [readings[0]]);
-  for (const partial of seen.slice(first)) assert.deepEqual(partial[0], readings[0]);
   assert.ok(Math.abs(seen[first - 1][0].offsetMs - 2310) < 20);
+  // 확인하는 동안에는 나란히 재는 둘을 하나씩 보탭니다. 다 잰 것을 두 번 세지는 않습니다.
+  const checks = seen.slice(first);
+  for (const partial of checks) assert.deepEqual(partial[0], readings[0]);
+  assert.deepEqual([...new Set(checks.map((partial) => partial.length))], [1, 2, 3]);
+  assert.deepEqual(new Set(checks.at(-1).map((r) => r.samples)), new Set(readings.map((r) => r.samples)));
 });
 
 test("멈춰 있는 Date는 시계로 쓰지 않는다", async () => {
-  await assert.rejects(measure(world({ seed: 1, frozen: true })), { reason: "staleDate" });
+  const seen = [];
+  await assert.rejects(
+    measure(world({ seed: 1, frozen: ["/favicon.ico", "/"] }), (p) => seen.push(p)),
+    { reason: "staleDate" },
+  );
+  assert.ok(seen.length > 4);
+  assert.ok(seen.every((p) => !p.readings));
+});
+
+test("캐시된 경로에서 읽은 것은 도중에도 내놓지 않는다", async () => {
+  for (let seed = 0; seed < 60; seed++) {
+    const seen = [];
+    const site = world({ seed, frozen: ["/favicon.ico"] });
+    const { readings } = await measure(site, (progress) => seen.push(progress));
+    assert.ok(Math.abs(readings[0].offsetMs) < 30);
+    for (const { readings: partial } of seen) {
+      if (partial) assert.ok(Math.abs(partial[0].offsetMs) < 600, `${partial[0].offsetMs}ms`);
+    }
+    // 경로를 바꿀 때 처음부터 다시 잰다고 알립니다.
+    const restart = seen.findIndex((p) => p.errorMs === 500 && p.requests > 2);
+    assert.ok(restart > 0 && !seen[restart].readings);
+    assert.equal(seen[restart + 1].requests, seen[restart].requests + 1);
+  }
+});
+
+test("초가 넘어가는 것을 보기 전에 끊기면 결과로 치지 않는다", async () => {
+  const site = world({ seed: 5 });
+  let tried = 0;
+  const connect = (path) => {
+    const real = site.connect(path);
+    return {
+      ...real,
+      send: async (at) => {
+        if (++tried % 4 === 1) return real.send(at);
+        throw new RelayError("timeout");
+      },
+    };
+  };
+  await assert.rejects(measure({ ...site, connect }), { reason: "timeout" });
+  assert.equal(tried, 8);
 });
 
 test("실패를 되풀이하면 이유를 알린다", async () => {

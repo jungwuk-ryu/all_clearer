@@ -99,8 +99,13 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
   /// 재는 일은 신호가 울리기 시작하기 전에 끝냅니다.
   static const _settleUs = 14000000;
 
-  /// 이 서버를 아직 한 번도 재지 못했다면 조금 더 늦게까지 기다립니다.
+  /// 처음 재는 서버라면 그때까지 읽은 것으로 세기 시작하되, 여기까지는 마저 잽니다.
+  /// 덜 읽은 시계로 끝까지 고르게 세는 것보다, 도중에 한 번 바로잡는 쪽이 낫습니다.
   static const _lastCallUs = 6000000;
+
+  /// 재기 시작해서 쓸 만한 것을 얻는 데 드는 시간. 이만큼도 남지 않았으면 재지
+  /// 않습니다.
+  static const _worthUs = 3000000;
   static const _openForUs = 2600000;
 
   /// 오픈 몇 초 전에 시계를 다시 맞출지.
@@ -108,24 +113,26 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
 
   ClockFix get clock => _frozen ?? state.clockFor(_ticket.basis);
 
-  /// 시계를 얼마나 아는지. 기기 시계뿐이면 0, 표준시로 어림하면 1, 서버까지 쟀으면 2.
+  /// 시계를 얼마나 아는지. 기기 시계뿐이면 0, 표준시로 어림하면 1, 서버를 재는 중이면
+  /// 2, 다 쟀으면 3.
   int get _insight {
     final result = state.result;
     if (result == null || result.verdict == ClockVerdict.deviceOnly) {
       return owner == ClockOwner.device ? 0 : 1;
     }
+    if (state.isDraft) return 2;
     return switch (result.failure) {
       // 서버가 대답하지 않아 표준시로 대신하고 있습니다. 먼저 재어 둔 것이 있거나,
       // 시각을 알려 주지 않는 서버라면 더 알 것이 없습니다.
       SyncFailure.timeout || SyncFailure.offline || SyncFailure.other
           when result.site == null =>
         1,
-      _ => 2,
+      _ => 3,
     };
   }
 
   /// 오픈을 얼마나 앞두고 재는 일을 끝내야 하는지.
-  int get _untilUs => _insight < 2 ? _lastCallUs : _settleUs;
+  int get _untilUs => _insight < 3 ? _lastCallUs : _settleUs;
 
   int get openAtUs => clock.monotonicAt(_openUs);
 
@@ -198,11 +205,8 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
     final left = beatLeftUs(services.clock.nowUs());
     if (!_deliberate && left > 24 * _hourUs) return;
     // 마지막 순간에는 새로 재지 않습니다.
-    final until = _untilUs;
-    if (left > 0 && left < until + 3000000) return;
-    unawaited(state.sync(
-      plan: SamplingPlan(deadlineUs: left > 0 ? beatAtUs - until : null),
-    ));
+    if (left > 0 && left < _untilUs + _worthUs) return;
+    unawaited(state.sync());
   }
 
   void _keepAwake() {
@@ -340,7 +344,7 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
         _frozen = null;
         _syncIfUseful();
       }
-      if (_frozen != null && _insight > _frozenInsight) {
+      if (_frozen != null && _insight != _frozenInsight) {
         _frozen = null;
         _changed();
       }
@@ -380,44 +384,45 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
 
   /// 재는 일이 박자를 흔들지 않도록 제때 끝냅니다. 첫 화면이 먼저 시작한 것일 수도 있고,
   /// 붐비는 서버는 몇십 초를 끌기도 합니다.
+  ///
+  /// 언제 끝낼지 미리 정해 두지 않고 그때그때 봅니다. 재는 사이에 틀린 폰의 시계가
+  /// 바로잡히면 남은 시간도 달라집니다.
   void _settle() {
     if (!state.isMeasuring) return;
     final left = beatLeftUs(services.clock.nowUs());
-    if (left > 0 && left < (state.hasEnough ? _settleUs : _untilUs)) {
-      state.settle();
-    }
+    if (left <= 0 || left >= _settleUs) return;
+    if (left < _untilUs) return state.settle();
+    state.useDraft();
   }
 
   void _resync(int leftUs) {
-    if (leftUs < _settleUs + 4000000) return;
+    if (state.isMeasuring || leftUs < _untilUs + _worthUs) return;
     // 뒤로 간 웹 페이지에서는 똑딱임이 1분에 한 번으로 줄기도 합니다. 때를 조금
     // 지나쳤어도 다시 잽니다.
     final mark =
         _resyncMarks.where((m) => leftUs <= m * 1000000).lastOrNull;
-    if (mark == null || !_resynced.add(mark) || state.isMeasuring) return;
+    if (mark == null || _resynced.contains(mark)) return;
     if (state.result case final last?) {
       final now = services.clock.nowUs();
-      // 방금 잰 것이면 그대로 씁니다. 방금 실패한 서버를 바로 또 부르지도 않습니다.
-      final (since, enough) = last.failure == null
-          ? (last.measuredAtUs, 70000000)
-          : (state.triedAtUs!, 5000000);
-      if (now - since < enough) return;
+      if (last.failure != null) {
+        // 방금 실패한 서버를 바로 또 부르지는 않습니다.
+        if (now - state.triedAtUs! < 5000000) return;
+      } else if (now - last.measuredAtUs < 70000000) {
+        _resynced.add(mark);
+        return;
+      }
     }
-    unawaited(state.sync(
-      force: true,
-      plan: SamplingPlan.refresh(deadlineUs: beatAtUs - _untilUs),
-    ));
+    // 오픈이 코앞인데 이 서버를 아직 모르면, 알게 될 때까지 다시 물어봅니다.
+    if (_insight == 3 || mark != _resyncMarks.last) _resynced.add(mark);
+    unawaited(state.sync(force: true, plan: const SamplingPlan.refresh()));
   }
 
   /// 사용자가 직접 다시 맞춥니다.
   Future<void> resync() async {
     final left = beatLeftUs(services.clock.nowUs());
-    if (left < 20000000 && phase != LivePhase.after) return;
+    if (left < _untilUs + _worthUs && phase != LivePhase.after) return;
     await services.clocks.standard(force: true);
-    await state.sync(
-      force: true,
-      plan: SamplingPlan(deadlineUs: left > 0 ? beatAtUs - _settleUs : null),
-    );
+    await state.sync(force: true);
   }
 
   PipScene get scene => PipScene(

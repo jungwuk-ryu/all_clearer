@@ -24,15 +24,21 @@ class ClockState extends ChangeNotifier {
   bool get isMeasuring => _phase == SyncPhase.measuring;
 
   SyncResult? _result;
-  SyncResult? get result => _result;
+
+  /// 재는 중인 것을 여기서 그만둔다면 내릴 판정. 먼저 재어 둔 것이 있으면 필요 없으므로
+  /// 비워 둡니다.
+  SyncResult? _draft;
+  bool _usesDraft = false;
+
+  /// [result]가 아직 재는 중인 것인지.
+  bool get isDraft => _usesDraft && _draft != null;
+
+  SyncResult? get result => isDraft ? _draft : _result;
 
   SyncProgress? _progress;
 
   /// 측정 중일 때의 중간 상황.
   SyncProgress? get progress => _progress;
-
-  /// 아직 재는 중이지만, 여기서 그만두어도 쓸 만한 결과가 남는지.
-  bool get hasEnough => _progress?.soFar?.middle.isSharp ?? false;
 
   /// 마지막으로 재기를 마친 단조 시각. 실패한 것도 칩니다.
   int? _triedAtUs;
@@ -40,7 +46,7 @@ class ClockState extends ChangeNotifier {
 
   /// 자동 판정 대신 [basis]로 고정해서 본 결과. 같은 예매처라도 티켓마다 고정한
   /// 시계가 다를 수 있으므로 여기에 담아 두지 않고 물을 때마다 받습니다.
-  SyncResult? resultFor(ClockBasis basis) => _result?.pinnedTo(basis);
+  SyncResult? resultFor(ClockBasis basis) => result?.pinnedTo(basis);
 
   /// 지금 쓸 수 있는 가장 좋은 시계. 아직 재지 못했으면 표준시, 그것도 없으면 기기
   /// 시계입니다.
@@ -61,7 +67,7 @@ class ClockState extends ChangeNotifier {
   /// 정합니다.
   ClockOwner ownerFor(ClockBasis basis) {
     if (source is DeviceSource) return ClockOwner.device;
-    final result = _result;
+    final result = this.result;
     if (result == null || result.verdict == ClockVerdict.deviceOnly) {
       return _service._trusted == null
           ? ClockOwner.device
@@ -83,7 +89,7 @@ class ClockState extends ChangeNotifier {
   }
 
   /// 이 시계는 아직 재지 않아서 표준시로 대신하고 있는지.
-  bool get borrowsStandard => _result == null && _service._trusted != null;
+  bool get borrowsStandard => result == null && _service._trusted != null;
 
   Future<SyncResult> sync({
     SamplingPlan plan = const SamplingPlan(),
@@ -95,17 +101,38 @@ class ClockState extends ChangeNotifier {
   /// 상관없습니다.
   void settle() => _service._running[source.key]?.settle();
 
-  void _update(SyncPhase phase, {SyncResult? result, SyncProgress? progress}) {
-    _phase = phase;
-    _result = result ?? _result;
+  /// 다 잴 때까지 기다리지 않고 지금까지 읽은 것부터 씁니다. 재는 일은 이어 갑니다.
+  void useDraft() {
+    if (_usesDraft || !isMeasuring) return;
+    _usesDraft = true;
+    if (isDraft) notifyListeners();
+  }
+
+  void _begin() {
+    _phase = SyncPhase.measuring;
+    _progress = _draft = null;
+    _usesDraft = false;
+    notifyListeners();
+  }
+
+  void _report(SyncProgress progress, {SyncResult? draft}) {
     _progress = progress;
-    if (result != null) _triedAtUs = _service.clock.nowUs();
+    _draft = draft;
+    notifyListeners();
+  }
+
+  void _finish(SyncResult result) {
+    _phase = SyncPhase.ready;
+    _progress = _draft = null;
+    _usesDraft = false;
+    _result = result;
+    _triedAtUs = _service.clock.nowUs();
     notifyListeners();
   }
 
   void _forget() {
-    if (_result == null) return;
-    _result = null;
+    if (_result == null && _draft == null) return;
+    _result = _draft = null;
     _triedAtUs = null;
     notifyListeners();
   }
@@ -126,7 +153,8 @@ class _Run {
 
   /// 잠들었다 깨어나 처음부터 다시 잽니다. 그만두라던 말도 옛일입니다.
   void renew() {
-    if (isSettled) _enough = Completer();
+    settle();
+    _enough = Completer();
   }
 }
 
@@ -228,6 +256,10 @@ class ClockService {
     for (final state in _states.values) {
       state._forget();
     }
+    // 재던 것도 앞뒤가 맞지 않습니다. 끊긴 연결을 기다리지 말고 바로 다시 잽니다.
+    for (final run in _running.values) {
+      run.settle();
+    }
   }
 
   Future<StandardMeasurement?> standard({bool force = false}) {
@@ -277,7 +309,7 @@ class ClockService {
   }) {
     dropIfSlept();
     final state = stateOf(source);
-    final existing = state.result;
+    final existing = state._result;
     if (!force && existing != null && _isFresh(state, existing)) {
       return Future.value(existing);
     }
@@ -305,7 +337,7 @@ class ClockService {
   Future<SyncResult> _measure(
       ClockState state, SamplingPlan plan, _Run run) async {
     while (true) {
-      state._update(SyncPhase.measuring);
+      state._begin();
       final nights = _nights;
       final result = switch (state.source) {
         final SiteSource site => await _measureSite(site, plan, state, run),
@@ -318,7 +350,7 @@ class ClockService {
         run.renew();
         continue;
       }
-      state._update(SyncPhase.ready, result: result);
+      state._finish(result);
       return result;
     }
   }
@@ -340,6 +372,7 @@ class ClockService {
         : judgeClock(site, before, reference, failure: reason);
     if (run.isSettled) return keep(SyncFailure.timeout);
     SiteMeasurement? soFar;
+    var isOver = false;
     try {
       final measurement = await Future.any([
         run.enough.then((_) =>
@@ -354,9 +387,15 @@ class ClockService {
                   guesses: _guesses(state.result, reference.clock),
                 ),
           onProgress: (p) {
-            if (run.isSettled) return;
+            // 그만둔 뒤에 뒤늦게 오는 소식은 다음에 재는 것과 섞지 않습니다.
+            if (isOver || run.isSettled) return;
             soFar = p.soFar;
-            state._update(SyncPhase.measuring, progress: p);
+            state._report(p, draft: switch (p.soFar) {
+              final read? when before == null => read.middle.isSharp
+                  ? judgeClock(site, read, reference)
+                  : state._draft,
+              _ => null,
+            });
           },
           enough: run.enough,
         ),
@@ -370,6 +409,8 @@ class ClockService {
       // 있어서는 안 되는 오류입니다. 알리기는 하되 시계는 계속 갑니다.
       Zone.current.handleUncaughtError(error, stack);
       return keep(SyncFailure.other);
+    } finally {
+      isOver = true;
     }
   }
 
