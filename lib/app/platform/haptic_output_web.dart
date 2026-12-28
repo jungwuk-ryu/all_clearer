@@ -23,10 +23,13 @@ class WebHaptics implements HapticOutput {
   void schedule(List<TimedCue> cues) {
     cancel();
     if (!isAvailable) return;
-    final now = MonotonicClock.instance.nowUs();
+    final clock = MonotonicClock.instance;
+    final now = clock.nowUs();
     for (final cue in cues) {
-      _timers.add(Timer(
-          Duration(microseconds: cue.atUs - now), () => play(cue.kind)));
+      _timers.add(Timer(Duration(microseconds: cue.atUs - now), () {
+        // 뒤로 간 탭에서 밀려 있던 것들이 돌아오는 순간 한꺼번에 울리지 않게 합니다.
+        if (clock.nowUs() - cue.atUs < 100000) play(cue.kind);
+      }));
     }
   }
 
