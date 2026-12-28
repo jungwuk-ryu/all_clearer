@@ -97,18 +97,30 @@ Notice parseNotice(String raw, {required DateTime now}) {
     if (found.length >= _mostTimes) break;
     final dates = _findDates(line, now);
     final times = _findTimes(line);
+    final cuts = _findCuts(line, dates);
+    bool follows(_Time time, _Date date) =>
+        time.start >= date.end && time.start - date.end < 24;
+    // `9PM 콘서트 1월 8일 오후 8시`의 9PM은 시각이 아니라 이름입니다. 뒤에 제 시각이
+    // 따로 있는 날짜는 앞에 적힌 것과 짝짓지 않습니다.
+    final alone = dates.isNotEmpty && !times.any((t) => follows(t, dates.first))
+        ? dates.first
+        : null;
     for (final time in times.take(_mostTimes)) {
       // 시각 바로 앞에 적힌 날짜가 짝입니다. 없으면 바로 윗줄의 날짜를 씁니다.
       _Date? date;
       for (final d in dates) {
-        if (d.end <= time.start && time.start - d.end < 24) date = d;
+        if (follows(time, d)) date = d;
       }
+      if (date == null && alone != null) {
+        final gap = alone.start - time.end;
+        if (gap >= 0 && gap < 12) date = alone;
+      }
+      final start = math.min(date?.start ?? time.start, time.start);
+      final end = math.max(date?.end ?? time.end, time.end);
+      if (_isForeign(line, start, time.end)) continue;
       date ??= dates.isEmpty && i - carriedFrom <= 1 ? carried : null;
-      if (date == null && dates.isNotEmpty && dates.first.start > time.end) {
-        if (dates.first.start - time.end < 12) date = dates.first;
-      }
       if (date == null) continue;
-      final context = _Context(lines, i, date, time);
+      final context = _Context(lines, i, cuts, start, end, time.end);
       final at = kst(date.year, date.month, date.day, time.hour, time.minute,
           time.second);
       found.add(NoticeOpening(
@@ -461,7 +473,9 @@ final _shortDate =
 final _weekdayTail = RegExp(r'^\s*[(\[]?\s*([월화수목금토일])(?:요일)?\s*[)\]]?');
 final _relative = RegExp(r'오늘|내일|모레|글피');
 final _relativeWeek =
-    RegExp(r'(이번|금|다음|차)\s*주\s*([월화수목금토일])(?:요일)?');
+    RegExp(r'(이번|금|다다음|다음|차)\s*주\s*([월화수목금토일])(?:요일)?');
+final _relativeMonth =
+    RegExp(r'(이번\s*달|이\s*달|다음\s*달|내\s*달|오는)\s*(\d{1,2})\s*일');
 
 List<_Date> _findDates(String line, DateTime now) {
   final result = <_Date>[];
@@ -506,6 +520,17 @@ List<_Date> _findDates(String line, DateTime now) {
   for (final m in _shortDate.allMatches(line)) {
     add(null, int.parse(m.group(1)!), int.parse(m.group(2)!), m.start, m.end);
   }
+  for (final m in _relativeMonth.allMatches(line)) {
+    final today = now.inKst;
+    final day = int.parse(m.group(2)!);
+    final ahead = switch (m.group(1)![0]) {
+      '이' => 0,
+      '오' => day < today.day ? 1 : 0,
+      _ => 1,
+    };
+    final month = DateTime.utc(today.year, today.month + ahead);
+    add(month.year, month.month, day, m.start, m.end);
+  }
   void addInstant(DateTime day, int start, int end) {
     if (overlaps(start, end)) return;
     final t = day.inKst;
@@ -518,8 +543,12 @@ List<_Date> _findDates(String line, DateTime now) {
   }
   for (final m in _relativeWeek.allMatches(line)) {
     final target = weekdayNames.indexOf(m.group(2)!) + 1;
-    final next = m.group(1) == '다음' || m.group(1) == '차';
-    final days = target - now.inKst.weekday + (next ? 7 : 0);
+    final weeks = switch (m.group(1)) {
+      '다다음' => 2,
+      '다음' || '차' => 1,
+      _ => 0,
+    };
+    final days = target - now.inKst.weekday + weeks * 7;
     addInstant(now.add(Duration(days: days)), m.start, m.end);
   }
   return result..sort((a, b) => a.start.compareTo(b.start));
@@ -543,6 +572,22 @@ final _hourTime = RegExp(
 final _meridiemTime = RegExp(
     r'(?<!\d)(\d{1,2})\s*([AaPp]\.?[Mm]\.?)(?![A-Za-z])|([AaPp]\.?[Mm]\.?)\s*(\d{1,2})(?![\d:시])');
 final _namedTime = RegExp(r'정오|자정');
+
+/// 맨 앞에 적힌 `9PM 콘서트`의 `9PM`은 시각이 아니라 이름일 수 있습니다.
+final _nameLikeTime = RegExp(r'^\d{1,2}\s?[AP]M\s+(?=[가-힣A-Za-z])');
+
+/// 한국과 다른 시각을 쓰는 곳. 일본(JST)은 시차가 없습니다.
+const _zones = r'(?:[ECMP][SD]?T|GMT|UTC|BST|CES?T|SGT|HKT|AE[SD]T)(?![A-Za-z])|'
+    r'(?:현지|미국|동부|서부|뉴욕|LA|런던|영국|유럽|중국|대만|홍콩|태국|싱가포르)\s*시[간각]';
+final _zoneAfter = RegExp('\\s*[(\\[]?\\s*(?:$_zones)');
+final _zoneBefore =
+    RegExp('(?<![A-Za-z])(?:$_zones)\\s*[)\\]]?\\s*[:：]?\\s*\$');
+
+/// `6AM EST`나 `현지시간 1월 8일 오전 6시`처럼 외국의 시각인지. [start]는 날짜까지
+/// 합친 자리의 처음, [end]는 시각의 끝입니다.
+bool _isForeign(String line, int start, int end) =>
+    _zoneAfter.matchAsPrefix(line, end) != null ||
+    _zoneBefore.hasMatch(line.substring(math.max(0, start - 16), start));
 
 List<_Time> _findTimes(String line) {
   final result = <_Time>[];
@@ -622,7 +667,19 @@ final _openWords = RegExp(
 final _strongOpenWords =
     RegExp(r'티켓\s*오픈|예매\s*오픈|선\s*예매|일반\s*예매|수강\s*신청|예매\s*시작|판매\s*시작|오픈\s*일');
 final _otherWords = RegExp(
-    r'공연\s*일시|공연\s*기간|공연\s*일(?!반)|일\s*시\s*:|관람|경기\s*(일|시간)|입장|개막|당첨|발표|취소|환불|배송|마감|종료|까지|수령|회원\s*인증|인증\s*기간|점검|문의|상담|운영\s*시간|교환|장소|티켓\s*배부');
+    r'공연\s*일시|공연\s*기간|공연\s*일(?!반)|일\s*시\s*:|관람|경기\s*(일|시간)|입장|개막|당첨|발표|취소|환불|배송|마감|종료|까지|수령|인증(?!\s*(회원|자|한|된|완료))|점검|문의|상담|운영\s*시간|교환|장소|티켓\s*배부');
+
+/// `공연 2월 20일`. 오픈이라는 말이 함께 있으면 공연 이름일 수 있어 따로 봅니다.
+final _showDate = RegExp(r"공연\s*[:：]?\s*(?=['\d])");
+
+/// 같은 오픈을 누구에게 먼저 여는지 가르는 말.
+final _turnWords = RegExp(r'팬\s*클럽|멤버[십쉽]|회원|일반|추가|잔여|\d\s*차');
+
+/// 한 줄에 적힌 여러 일정을 나누는 자리. 날짜 속의 빗금은 아닙니다.
+List<int> _findCuts(String line, List<_Date> dates) => [
+      for (final m in RegExp(r'[/,|;·]').allMatches(line))
+        if (!dates.any((d) => m.start >= d.start && m.start < d.end)) m.start,
+    ];
 
 final _labels = <(RegExp, String)>[
   (RegExp(r'(팬\s*클럽|팬클럽|멤버십|멤버쉽|membership)[^\n]{0,8}선\s*예매', caseSensitive: false), '팬클럽 선예매'),
@@ -630,17 +687,56 @@ final _labels = <(RegExp, String)>[
   (RegExp(r'일반\s*예매|일반\s*판매|general', caseSensitive: false), '일반예매'),
   (RegExp(r'추가\s*(오픈|예매|판매)|잔여석'), '추가 오픈'),
   (RegExp(r'([1-9])\s*차'), ''),
+  (RegExp(r'팬\s*클럽|멤버[십쉽]'), '팬클럽'),
+  (RegExp(r'일반\s*(?=[\d:：])'), '일반예매'),
 ];
 
+/// 날짜와 시각 하나를 둘러싼 말.
 class _Context {
-  _Context(List<String> lines, int index, this.date, this.time)
-      : line = lines[index],
-        previous = _previous(lines, index);
+  _Context(List<String> lines, int index, List<int> cuts, int start, int end,
+      int timeEnd)
+      : previous = _previous(lines, index),
+        before = lines[index].substring(0, start),
+        after = lines[index].substring(timeEnd) {
+    final line = lines[index];
+    final edges = [-1, ...cuts, line.length];
+    String part(int i) => line.substring(edges[i] + 1, edges[i + 1]);
+    final first = edges.lastIndexWhere((edge) => edge < start);
+    final last = edges.indexWhere((edge) => edge >= end);
+    own = line.substring(edges[first] + 1, edges[last]);
 
-  final String line;
+    // 한 줄에 여러 일정이 있으면 제 자리에 적힌 말만 봅니다. 거기에 날짜뿐이면 앞의
+    // 말이, 앞에도 없으면 뒤의 말이 설명합니다.
+    Iterable<String> near() sync* {
+      yield own;
+      for (var i = first - 1; i >= 0; i--) {
+        yield part(i);
+      }
+      for (var i = last; i < edges.length - 1; i++) {
+        yield part(i);
+      }
+    }
+
+    about = near().where(_tells).firstOrNull ?? own;
+    final rest = '${line.substring(edges[first] + 1, start)} '
+        '${line.substring(end, edges[last])}';
+    named = RegExp(r'[가-힣A-Za-z]{2}').hasMatch(rest);
+  }
+
+  static bool _tells(String part) =>
+      _openWords.hasMatch(part) ||
+      _otherWords.hasMatch(part) ||
+      _showDate.hasMatch(part);
+
+  /// 같은 줄에서 앞에 적힌 글과, 시각 뒤에 적힌 글.
+  final String before, after;
+
+  /// 쉼표나 빗금으로 나눈 제 자리의 글과, 이 일정을 설명하는 자리의 글.
+  late final String own, about;
+
+  /// 제 자리에 이름표가 따로 있는지.
+  late final bool named;
   final String previous;
-  final _Date date;
-  final _Time time;
 
   /// 바로 윗줄. 윗줄이 날짜뿐이라면 그 위의 소제목까지 봅니다.
   static String _previous(List<String> lines, int index) {
@@ -655,21 +751,22 @@ class _Context {
     return above.join(' ');
   }
 
-  int get _from => date.start < line.length && date.end <= time.start
-      ? date.start
-      : time.start;
-
   int score(DateTime at, DateTime now) {
     var score = 0;
-    final before = line.substring(0, _from.clamp(0, line.length));
-    final after = line.substring(time.end.clamp(0, line.length));
-    if (_openWords.hasMatch(line)) score += 4;
-    if (_strongOpenWords.hasMatch(line)) score += 3;
-    if (_strongOpenWords.hasMatch(previous)) score += 3;
-    if (_otherWords.hasMatch(line)) score -= 6;
-    if (_otherWords.hasMatch(previous) && !_openWords.hasMatch(line)) {
-      score -= 4;
+    final opens = _openWords.hasMatch(about);
+    final other = _otherWords.hasMatch(about) ||
+        !opens && _showDate.hasMatch(about);
+    if (about != own && named && !_turnWords.hasMatch(own)) {
+      // `응모 1월 2일 / 선예매 1월 6일`의 앞쪽처럼 다른 것일 수도 있습니다.
+      if (opens) score += 2;
+      if (other) score -= 3;
+    } else {
+      if (opens) score += 4;
+      if (_strongOpenWords.hasMatch(about)) score += 3;
+      if (other) score -= 6;
     }
+    if (_strongOpenWords.hasMatch(previous)) score += 3;
+    if (_otherWords.hasMatch(previous) && !opens) score -= 4;
     // "시작 ~ 끝" 가운데 끝에 적힌 시각은 오픈이 아닙니다.
     if (RegExp(r'[~∼〜–]\s*$').hasMatch(before.trimRight())) score -= 20;
     if (RegExp(r'^\s*(까지|마감|종료)').hasMatch(after)) score -= 8;
@@ -678,7 +775,7 @@ class _Context {
   }
 
   String? get label {
-    for (final scope in [line, previous]) {
+    for (final scope in [own, if (!named) about, previous]) {
       for (final (pattern, name) in _labels) {
         final m = pattern.firstMatch(scope);
         if (m == null) continue;
@@ -715,7 +812,8 @@ String? _findTitle(List<String> lines, Site? site) {
     if (_urlPattern.hasMatch(line) && line.length < 80) continue;
     final title = _cleanTitle(line);
     if (title.length < 2 || title.length > 70) continue;
-    if (_findTimes(title).isNotEmpty) continue;
+    final rest = title.replaceFirst(_nameLikeTime, '');
+    if (_findTimes(rest).isNotEmpty || _isHeading(rest)) continue;
     if (_monthDay.hasMatch(title) || _fullDate.hasMatch(title)) continue;
     if (_isHeading(title)) continue;
     if (site != null && [site.name, ...site.aliases].contains(title)) continue;
@@ -765,15 +863,19 @@ String _trimMarks(String text) => text.replaceAll(
 
 String? _leftover(String line, Site? site) {
   final now = DateTime.now();
+  final times = _findTimes(line);
+  if (times.length > 1 && _nameLikeTime.hasMatch(line)) times.removeAt(0);
   final cuts = [
     for (final d in _findDates(line, now)) (d.start, d.end),
-    for (final t in _findTimes(line)) (t.start, t.end),
+    for (final t in times) (t.start, t.end),
   ]..sort((a, b) => b.$1.compareTo(a.$1));
   var text = line;
   for (final (start, end) in cuts) {
     text = text.replaceRange(start, end.clamp(start, text.length), ' ');
   }
-  text = text.replaceAll(_urlPattern, ' ');
+  text = text
+      .replaceAll(_urlPattern, ' ')
+      .replaceAll(RegExp('(?<![A-Za-z])(?:KST|한국\\s*시[간각]|$_zones)'), ' ');
   for (final name in [if (site != null) site.name, ...?site?.aliases]) {
     text = text.replaceAll(
         RegExp(RegExp.escape(name), caseSensitive: false), ' ');
