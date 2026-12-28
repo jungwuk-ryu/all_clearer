@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:allclearer/app/core/parse/notice_parser.dart';
 import 'package:allclearer/app/core/time/time_source.dart';
 import 'package:allclearer/app/core/timing/kst.dart';
@@ -284,6 +286,35 @@ KBO 개막전 예매 일정
       (null, kst(2027, 1, 8, 20)),
     ]);
     expect(read('다음 주 일반예매 금요일 오후 8시'), [('일반예매', kst(2027, 1, 1, 20))]);
+  });
+
+  test('달 없이 적은 날은 다음에 올 그날이다', () {
+    for (final text in [
+      '티켓오픈 8일 금요일 오후 8시',
+      '티켓오픈 8일(금) 20시',
+      '금요일(8일) 오후 8시 티켓오픈',
+    ]) {
+      expect(read(text), [(null, kst(2027, 1, 8, 20))], reason: text);
+    }
+  });
+
+  test('여러 번 나눠 여는 선예매', () {
+    expect(
+        read('■ 선예매\n- 1월 5일(화) 20:00\n- 1월 6일(수) 20:00\n'
+            '■ 일반예매\n- 1월 8일(금) 20:00'),
+        [
+          ('선예매', kst(2027, 1, 5, 20)),
+          ('선예매', kst(2027, 1, 6, 20)),
+          ('일반예매', kst(2027, 1, 8, 20)),
+        ]);
+    expect(
+        read('■ 선예매 일정\n- 1차 : 1월 5일(화) 20:00\n- 2차 : 1월 6일(수) 20:00\n'
+            '■ 일반예매 일정\n- 1월 8일(금) 20:00'),
+        [
+          ('선예매 1차', kst(2027, 1, 5, 20)),
+          ('선예매 2차', kst(2027, 1, 6, 20)),
+          ('일반예매', kst(2027, 1, 8, 20)),
+        ]);
   });
 
   test('시각 뒤에 이어지는 말을 시각으로 읽지 않는다', () {
@@ -784,6 +815,34 @@ KBO 플레이오프 예매 안내
       printOnFailure('${text.substring(0, 12)}: ${watch.elapsedMilliseconds}ms');
       expect(watch.elapsedMilliseconds, lessThan(1500),
           reason: text.substring(0, 12));
+    }
+  });
+
+  test('어떤 글을 붙여넣어도 멈추지 않는다', () {
+    const pieces = [
+      '1월 8일(금)', '1/8', '1. 8.(금)', '01.08', '2027.01.08', "'27.1.8", //
+      '8일 금요일', '7(목)', '다음 주 금요일', '매주', '매일', '매분 30초', '오늘',
+      'Jan 8, 2027', '2월 30일', '13/45', '오후 8시', '20:00', '8PM', '자정',
+      '24시(자정)', '자정(00:00)', '8시 반', '8시 10분 전', '25:99', '9:00', //
+      '~', '-', '/', '|', ',', '·', '(', ')', '[', ']', '〈', '〉', '<', ':', '.',
+      '\n', '\n', '\n- ', '\n■ ', '\n● ', '\n1. ', '\n가. ', ' ', '\t',
+      '선예매', '일반예매', '팬클럽', '티켓오픈', '예매', '부터', '까지', '마감', //
+      '공연일시', '일시', '장소', '문의', '예매처', '1차', '3·4학년', '수강신청',
+      'KST', 'EST', '현지시간', '(태국)', 'UTC+9', '멜론티켓', 'YES24', '위버스',
+      '예술의전당', 'https://ticket.melon.com/a?b=1', 'a@b.com', '별빛밴드',
+      '콘서트', '뮤지컬 〈겨울정원〉', '안내', '99,000원', '1544-0000', '🎫', '０１',
+    ];
+    final random = Random(8);
+    for (var i = 0; i < 1500; i++) {
+      final text = [
+        for (var n = 1 + random.nextInt(i % 10 == 0 ? 100 : 24); n > 0; n--)
+          pieces[random.nextInt(pieces.length)] +
+              (random.nextBool() ? ' ' : ''),
+      ].join();
+      printOnFailure(text);
+      final n = parse(text);
+      expect(n.openings.length, lessThanOrEqualTo(6));
+      expect(n.title, isNot(''));
     }
   });
 

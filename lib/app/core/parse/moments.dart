@@ -183,20 +183,6 @@ List<WrittenDate> findDates(String line, DateTime now,
     put(today.add(Duration(days: target - today.weekday + weeks * 7)), m.start,
         m.end);
   }
-  if (found.isEmpty && !_everyWeek.hasMatch(line)) {
-    // 요일만 적은 메시지. 윗줄에 날짜가 있으면 거기서부터 셉니다.
-    final words = _weekdayWord.allMatches(line).take(2).toList();
-    if (words.length == 1) {
-      final m = words.single;
-      final from = above == null
-          ? today
-          : DateTime.utc(above.year, above.month, above.day);
-      final target = weekdayNames.indexOf(m.group(1)!) + 1;
-      put(from.add(Duration(days: (target - from.weekday) % 7)), m.start,
-          m.end,
-          guessed: above == null, weekdayOnly: above == null);
-    }
-  }
   for (final m in _dayOnly.allMatches(line)) {
     if (taken(m)) continue;
     var before = last;
@@ -210,6 +196,20 @@ List<WrittenDate> findDates(String line, DateTime now,
     final day = int.parse(m.group(1)!);
     if (_followingDay(day, weekday, before, today) case (final at, final doubt)?) {
       put(at, m.start, stop, guessed: doubt);
+    }
+  }
+  if (found.isEmpty && !_everyWeek.hasMatch(line)) {
+    // 요일만 적은 메시지. 윗줄에 날짜가 있으면 거기서부터 셉니다.
+    final words = _weekdayWord.allMatches(line).take(2).toList();
+    if (words.length == 1) {
+      final m = words.single;
+      final from = above == null
+          ? today
+          : DateTime.utc(above.year, above.month, above.day);
+      final target = weekdayNames.indexOf(m.group(1)!) + 1;
+      put(from.add(Duration(days: (target - from.weekday) % 7)), m.start,
+          m.end,
+          guessed: above == null, weekdayOnly: above == null);
     }
   }
   return found..sort((a, b) => a.start.compareTo(b.start));
@@ -429,8 +429,13 @@ final _beside = RegExp(r'^[\s,()\[\]]*$');
 
 /// 날짜와 시각을 짝지어 일정으로 묶습니다. [above]는 바로 윗줄의 날짜입니다.
 List<Moment> findMoments(
-    String line, List<WrittenDate> dates, List<WrittenTime> times,
+    String line, List<WrittenDate> dates, List<WrittenTime> written,
     {WrittenDate? above}) {
+  // 붙여 쓴 글에서는 날짜의 끝과 시각의 처음이 겹쳐 읽히기도 합니다.
+  final times = [
+    for (final t in written)
+      if (!dates.any((d) => t.start < d.end && t.end > d.start)) t,
+  ];
   if (times.isEmpty) return const [];
   final abroad = _timesAbroad(line, dates, times);
   bool beside(int from, int to) =>

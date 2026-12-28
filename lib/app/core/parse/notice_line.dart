@@ -171,6 +171,7 @@ class NoticeRows {
         if (i != c.row) rest[i] = '';
       }
       final (low, high) = c._part;
+      if (rest[c.row].isEmpty) continue;
       rest[c.row] =
           rest[c.row].replaceRange(low, high, ' ' * (high - low));
     }
@@ -518,7 +519,7 @@ class NoticeContext {
 
   /// 모두에게 열기 전에 먼저 여는 때인지.
   late final bool isPresale =
-      const {'팬클럽 선예매', '선예매', '선오픈', '팬클럽'}.contains(label);
+      RegExp('^(선예매|선오픈|팬클럽)').hasMatch(label ?? '');
 
   static final _closed = RegExp(r'^\s*(까지|마감|종료)');
   static final _untilThen =
@@ -603,9 +604,18 @@ class NoticeContext {
       return best;
     }
 
-    final own = nearest(_labels) ?? nearest(_hints);
+    final own = nearest(_labels);
     if (own != null) return own;
-    final both = _presale.hasMatch(_heading) && _general.hasMatch(_heading);
+    final early = _presale.hasMatch(_heading);
+    final both = early && _general.hasMatch(_heading);
+    if (nearest(_hints) case final hint?) {
+      // `■ 선예매` 아래의 `1차`
+      return !early || both || hint == '일반예매'
+          ? hint
+          : hint == '팬클럽'
+              ? '팬클럽 선예매'
+              : '선예매 $hint';
+    }
     for (final scope in [if (!_named) _about, if (!both) _heading]) {
       for (final (pattern, name) in [..._labels, ..._hints]) {
         final match = pattern.firstMatch(scope);
