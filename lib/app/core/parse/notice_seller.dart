@@ -39,8 +39,11 @@ const _elsewhere = [
   'form.naver.com', 'cafe.daum.net', 'band.us', 'discord.gg', 'notion.site',
   'forms.gle', 'docs.google.com', 'maps.app.goo.gl', 'goo.gl', 'naver.me',
   'linktr.ee', 'litt.ly', 'bit.ly', 'me2.do', 'vo.la', 'han.gl', 'buly.kr',
-  'url.kr',
+  'url.kr', 'weverse.io',
 ];
+
+/// 위에 적힌 곳 가운데 물건을 파는 방은 따로 있는 곳.
+const _shopsThere = {'shop.weverse.io'};
 
 Iterable<Uri> _linksIn(String line) sync* {
   for (final m in urlPattern.allMatches(line)) {
@@ -51,7 +54,8 @@ Iterable<Uri> _linksIn(String line) sync* {
     if (!found.toLowerCase().startsWith('http')) found = 'https://$found';
     final uri = Uri.tryParse(found);
     if (uri == null || !uri.host.contains('.')) continue;
-    if (_elsewhere.any((h) => uri.host == h || uri.host.endsWith('.$h'))) {
+    if (!_shopsThere.contains(uri.host) &&
+        _elsewhere.any((h) => uri.host == h || uri.host.endsWith('.$h'))) {
       continue;
     }
     yield uri;
@@ -88,12 +92,17 @@ const _halls = {'www.sac.or.kr', 'www.lgart.com'};
 /// 표를 파는 곳이라고 못 박는 낱말.
 final _nouns = RegExp(r'(예매|판매|구매)\s*처');
 
-/// 표를 살 자리로 이끄는 낱말.
+/// 표를 살 자리로 이끄는 낱말. `예매 : 멜론티켓`의 쌍점은 파는 곳을 소개하지만,
+/// `선예매 : 1월 6일 20:00 (위버스)`의 쌍점은 때를 소개합니다.
 final _words = RegExp(
-    r'예매\s*([:：]|처|사이트|링크|페이지|주소|하기|바로)|(판매|구매)\s*처|'
+    r'예매\s*([:：](?=\D*$)|처|사이트|링크|페이지|주소|하기|바로)|(판매|구매)\s*처|'
     r'(구매|신청|티켓)\s*(하기|주소|사이트|링크|페이지)');
 
 final _onlyHere = RegExp(r'단독\s*(판매|예매)');
+
+/// 살 수 있는 사람을 가리는 낱말. `선예매 : 위버스 멤버십`은 어디서 파는지가 아니라
+/// 누가 사는지를 적은 것입니다.
+final _members = RegExp(r'선\s*예매|멤버[십쉽]|회원|팬\s*클럽');
 
 /// 표를 파는 곳이 아닌 이름과 주소에 붙는 낱말.
 final _asideWords = RegExp(
@@ -209,13 +218,16 @@ class SellerFinder {
                 _ticketLink.matchAsPrefix(words, start) != null)) {
           continue;
         }
+        final fits = _fits(site);
         candidate(site.source, site, start).named(10 +
-            _fits(site) +
+            fits +
             (sells
                 ? _certain
                 : aside
                     ? -6
-                    : _words.hasMatch(front) || _onlyHere.hasMatch(line)
+                    : _onlyHere.hasMatch(line) ||
+                            _words.hasMatch(front) &&
+                                (fits > 0 || !_members.hasMatch(line))
                         ? _certain
                         : 0));
       }
