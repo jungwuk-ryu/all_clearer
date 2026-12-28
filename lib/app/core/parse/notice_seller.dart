@@ -24,6 +24,9 @@ final urlPattern = RegExp(
     r'''(https?://[^\s<>"'）)\]]+)|(?<![a-z0-9.\-])((?:[a-z0-9-]+\.)+(?:com|co\.kr|kr|net|io|jp|org)(?![a-z0-9-])(?:/[^\s<>"'）)\]]*)?)''',
     caseSensitive: false);
 
+/// 브라우저에서 글을 골라 보내면 그 자리를 가리키는 말이 주소 뒤에 길게 붙습니다.
+final _highlight = RegExp(r'#?:~:.*$');
+
 /// 주소 뒤에 붙은 문장 부호와 토씨.
 final _urlTail =
     RegExp(r'[.,;:!?~·]+$|(?<=[\x21-\x7E])(에서|으로|에|로|을|를|은|는|이|가|와|과)$');
@@ -43,7 +46,8 @@ Iterable<Uri> _linksIn(String line) sync* {
   for (final m in urlPattern.allMatches(line)) {
     // 이메일 주소의 뒷부분은 사이트가 아닙니다.
     if (m.start > 0 && line[m.start - 1] == '@') continue;
-    var found = m.group(0)!.replaceFirst(_urlTail, '');
+    var found =
+        m.group(0)!.replaceFirst(_highlight, '').replaceFirst(_urlTail, '');
     if (!found.toLowerCase().startsWith('http')) found = 'https://$found';
     final uri = Uri.tryParse(found);
     if (uri == null || !uri.host.contains('.')) continue;

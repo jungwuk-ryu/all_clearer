@@ -9,8 +9,13 @@ final _tag = RegExp(r'^\s*[\[【(]([^\]】)]*)[\]】)]\s*');
 final _noise = RegExp(
     r'(\d\s*차\s*)?(티켓|예매|판매|선예매|일반예매)?\s*(오픈|예매)?\s*(일정)?\s*(안내|공지|알림|사전\s*안내)\s*(드립니다)?\.?\s*$');
 final _ticketTail = RegExp(
-    r'\s*(\d\s*차\s*)?((티켓|예매|판매)\s*(오픈|예매)|선\s*예매|일반\s*예매|예매|ticket\s*open(ing)?)\s*(일정|일시)?\s*$',
+    r'\s*(\d\s*차\s*)?((티켓|예매|판매)\s*(오픈|예매)|선\s*예매|일반\s*예매|(\S{2,4}\s)?일정\s*및\s*예매|예매|ticket\s*open(ing)?)\s*(일정|일시)?\s*$',
     caseSensitive: false);
+
+/// `별빛밴드 콘서트 | NOL 티켓`. 브라우저가 보내는 페이지의 제목은 사이트의 이름을
+/// 이렇게 앞뒤에 붙입니다.
+final _pageMark = RegExp(r'\s+[|ㅣ>\-–—:]\s+');
+final _siteWords = RegExp(r'공지\s*사항|티켓|예매|홈');
 
 /// `2027 별빛밴드 콘서트 티켓오픈 안내`. 예매처의 공지는 대개 제목을 이렇게 답니다.
 final _announces = RegExp(
@@ -53,12 +58,13 @@ final _nameLikeTime = RegExp(r'^\d{1,2}\s?[AP]M\s+(?=[가-힣A-Za-z])');
 
 bool _isWordy(String text) => RegExp(r'[가-힣A-Za-z]{2}').hasMatch(text);
 
-/// 공지의 제목을 찾습니다. [lines]는 빈 줄을 뺀 글이고, [opensAt]은 오픈 시각이 적힌
+/// 공지의 제목을 찾습니다. [written]은 빈 줄을 뺀 글이고, [opensAt]은 오픈 시각이 적힌
 /// 줄의 번호, [sellers]는 글에 나온 예매처의 이름들입니다.
-String? findTitle(List<String> lines,
+String? findTitle(List<String> written,
     {required int? opensAt,
     required List<RegExp> sellers,
     required DateTime now}) {
+  final lines = [for (final line in written) _withoutSite(line, sellers)];
   String? short(String text) {
     final title = _cleanTitle(text);
     return title.length >= 2 && title.length <= 70 ? title : null;
@@ -112,7 +118,7 @@ String? findTitle(List<String> lines,
     final rest = title.replaceFirst(_nameLikeTime, '');
     if (findTimes(rest).isNotEmpty || _isHeading(rest)) continue;
     if (monthDay.hasMatch(title) || fullDate.hasMatch(title)) continue;
-    if (!_isWordy(_without(sellers, title))) continue;
+    if (!_isWordy(_withoutNames(title, sellers))) continue;
     if ((page || _sentence.hasMatch(title)) && !_kinds.hasMatch(title)) {
       continue;
     }
@@ -137,9 +143,53 @@ bool _isHeading(String text) {
   return title.length < 2 || _headings.hasMatch(title);
 }
 
+/// `예스24 티켓`이나 `공지사항`처럼 사이트를 가리킬 뿐인 말을 뺍니다.
+String _withoutNames(String text, List<RegExp> sellers) =>
+    _without(sellers, text).replaceAll(_siteWords, ' ');
+
+/// 페이지의 제목 앞뒤에 붙은 사이트의 이름을 뗍니다.
+String _withoutSite(String line, List<RegExp> sellers) {
+  bool isSite(String part) {
+    final rest = _withoutNames(part, sellers);
+    return rest != part && !_isWordy(rest) && !RegExp(r'\d').hasMatch(rest);
+  }
+
+  var text = line;
+  while (true) {
+    final marks = _pageMark.allMatches(text).toList();
+    if (marks.isEmpty) return text;
+    if (isSite(text.substring(marks.last.end))) {
+      text = text.substring(0, marks.last.start);
+    } else if (isSite(text.substring(0, marks.first.start))) {
+      text = text.substring(marks.first.end);
+    } else {
+      return text;
+    }
+  }
+}
+
+/// 통째로 감싼 따옴표를 벗기고 짝이 없는 따옴표를 뗍니다. 브라우저는 고른 글을
+/// 따옴표로 감싸 보냅니다.
+String _unquote(String text) {
+  const pairs = {'"': '"', '“': '”', '‘': '’'};
+  if (text.length < 2) return text;
+  final last = text.length - 1;
+  if (pairs[text[0]] case final close?) {
+    final at = text.indexOf(close, 1);
+    if (at < 0) return text.substring(1).trim();
+    if (at == last) return text.substring(1, last).trim();
+  }
+  for (final MapEntry(key: open, value: close) in pairs.entries) {
+    if (text[last] == close && text.lastIndexOf(open, last - 1) < 0) {
+      return text.substring(0, last).trim();
+    }
+  }
+  return text;
+}
+
 /// 말머리와 "티켓 오픈 안내" 같은 꼬리를 떼어 냅니다.
 String _cleanTitle(String line) {
-  var title = _trimMarks(line);
+  var title = _unquote(_trimMarks(line));
   for (var tag = _tag.firstMatch(title);
       tag != null;
       tag = _tag.firstMatch(title)) {
@@ -151,7 +201,7 @@ String _cleanTitle(String line) {
   title = _trimMarks(title)
       .replaceFirst(_noise, '')
       .replaceFirst(_ticketTail, '');
-  return _trimMarks(title)
+  return _unquote(_trimMarks(title))
       .replaceFirst(RegExp(r'^20\d{2}(년|학년도)?\s+(?=\S{2})'), '')
       .trim();
 }
@@ -202,7 +252,7 @@ String? _leftover(String line, List<RegExp> sellers, DateTime now) {
         .split(RegExp(r'[/|;!?:()\[\]【】~]|[,.](?!\d)|\s[\-–—]\s'));
     for (final piece in pieces) {
       if (sure && !_kinds.hasMatch(piece) && !_quoted.hasMatch(piece)) continue;
-      final name = _trimMarks(piece.replaceAll(_ticketWords, ' '))
+      final name = _unquote(_trimMarks(piece.replaceAll(_ticketWords, ' ')))
           .replaceAll(RegExp(r'\s+'), ' ')
           .trim();
       if (!_isWordy(name) || name.length > 40 || _headings.hasMatch(name)) {
