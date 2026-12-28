@@ -1,3 +1,4 @@
+import 'package:allclearer/app/core/time/boundary_sampler.dart';
 import 'package:allclearer/app/core/time/sync_types.dart';
 import 'package:allclearer/app/core/time/time_source.dart';
 import 'package:allclearer/app/core/timing/kst.dart';
@@ -44,10 +45,14 @@ void main() {
 
   void test(String name, Future<void> Function() body,
           {Settings settings = const Settings(onboarded: true),
-          bool online = true}) =>
+          bool online = true,
+          bool naps = false}) =>
       testWidgets(name, (t) async {
         tester = t;
-        world = await FakeWorld.create(settings: settings, online: online);
+        world = await FakeWorld.create(
+            settings: settings,
+            online: online,
+            clock: naps ? NappingClock(5000000000) : null);
         await body();
         for (final session in sessions) {
           session.dispose();
@@ -157,6 +162,73 @@ void main() {
     expect(world.sound.cues, isNotEmpty);
   });
 
+  test('재지 못했으면 얼마 안 됐더라도 다음 때에 다시 잰다', () async {
+    world.backend.failure = SyncFailure.timeout;
+    final session = open(concertTicket(world.nowUs + 130 * 1000000));
+    await run(const Duration(seconds: 1));
+    expect(world.backend.siteCalls, 1);
+    await jumpTo(session, 119000000);
+    expect(world.backend.siteCalls, 2);
+  });
+
+  test('똑딱임이 드문드문해도 다시 맞추기를 건너뛰지 않는다', () async {
+    final session = open(concertTicket(tonight));
+    await run(const Duration(seconds: 1));
+    // 뒤로 간 웹 페이지는 1분에 한 번만 깨어나기도 합니다.
+    await jumpTo(session, 95000000);
+    expect(world.backend.siteCalls, 2);
+  });
+
+  test('20초 전에 열어도 어긋난 서버의 시계로 센다', () async {
+    world.backend
+      ..serverAheadUs = 2310000
+      ..takes = const Duration(seconds: 40);
+    final session = open(concertTicket(world.nowUs + 22 * 1000000));
+    await run(const Duration(milliseconds: 10400));
+    expect(session.phase, LivePhase.count, reason: '표준시로 세는 중');
+    expect(session.clock.offsetUs, world.backend.offsetUs);
+    // 아무리 느린 서버라도 6초 전에는 있는 대로 마무리합니다.
+    await run(const Duration(seconds: 6));
+    expect(session.clock.offsetUs,
+        closeTo(world.backend.offsetUs + 2310000, 1000));
+    expect(world.sound.cues.last.atUs, session.beatAtUs);
+  });
+
+  test('틀린 폰의 시계로 마지막 12초에 들어섰어도 표준시를 얻으면 고친다', () async {
+    world.backend.deviceAheadUs = -3000000;
+    final session = open(concertTicket(world.nowUs + 9 * 1000000));
+    await run(const Duration(seconds: 1));
+    final wrong = session.beatAtUs;
+    expect(world.sound.cues.last.atUs, wrong);
+
+    world.backend.online = true;
+    await world.services.clocks.standard();
+    await run(const Duration(milliseconds: 400));
+    expect(session.beatAtUs, wrong - 3000000);
+    expect(world.sound.cues.last.atUs, session.beatAtUs);
+    expect(world.pip.scene!.beatAtUs, session.beatAtUs);
+  }, online: false);
+
+  test('빠른 폰의 시계로는 다 온 줄 알았던 오픈도 다시 센다', () async {
+    world.backend.deviceAheadUs = 100 * 1000000;
+    final session = open(concertTicket(world.nowUs + 105 * 1000000));
+    await run(const Duration(seconds: 7));
+    expect(session.phase, LivePhase.open);
+
+    world.backend
+      ..online = true
+      ..serverAheadUs = 2310000;
+    await world.services.clocks.standard();
+    await run(const Duration(milliseconds: 400));
+    expect(session.phase, LivePhase.far);
+    // 얼려 둔 시계가 풀렸으므로 서버도 바로 재고, 그것을 받아들입니다.
+    expect(session.clock.offsetUs,
+        closeTo(world.backend.offsetUs + 2310000, 1000));
+    final calls = world.backend.siteCalls;
+    await jumpTo(session, 24000000);
+    expect(world.backend.siteCalls, calls + 1);
+  }, online: false);
+
   test('신호는 화면이 말하는 순간과 같은 순간에 예약된다', () async {
     final session = open(concertTicket(tonight));
     await run(const Duration(seconds: 1));
@@ -202,6 +274,57 @@ void main() {
     expect(session.openUs, first + 60 * minute);
     expect(session.phase, LivePhase.far);
   });
+
+  test('시계가 바로잡히면 되풀이되는 차례도 다시 고른다', () async {
+    world.backend.deviceAheadUs = 150 * 1000000;
+    final session = open(const Ticket(
+      id: 'clock',
+      title: '',
+      source: SiteSource('ticket.melon.com'),
+      opening: RepeatOpening(RepeatUnit.minute),
+    ), save: false);
+    await run(const Duration(seconds: 1));
+    final wrong = session.openUs;
+    world.backend.online = true;
+    await world.services.clocks.standard();
+    await run(const Duration(milliseconds: 400));
+    expect(session.openUs, lessThan(wrong));
+    expect(session.openUs, session.ticket.opening.nextUs(world.nowUs));
+  }, online: false);
+
+  test('같은 예매처라도 티켓마다 고정한 시계로 센다', () async {
+    world.backend.serverAheadUs = 2310000;
+    final pinned =
+        concertTicket(tonight).copyWith(basis: ClockBasis.standard);
+    final below = open(pinned, embedded: true);
+    await run(const Duration(seconds: 1));
+    final above = open(concertTicket(tonight, id: 't9'));
+    await run(const Duration(seconds: 1));
+    final standard = world.backend.offsetUs;
+    expect(below.clock.offsetUs, standard);
+    expect(above.clock.offsetUs, closeTo(standard + 2310000, 1000));
+    expect(above.owner, ClockOwner.server);
+
+    above.edit(above.ticket.copyWith(basis: ClockBasis.standard));
+    expect(above.clock.offsetUs, standard);
+    above.edit(above.ticket.copyWith(basis: ClockBasis.auto));
+    below.edit(below.ticket.copyWith(title: '새 이름'));
+    expect(above.clock.offsetUs, closeTo(standard + 2310000, 1000));
+    expect(below.clock.offsetUs, standard);
+  });
+
+  test('웹에서 기기가 잠들었다 깨어나면 바로 다시 맞춘다', () async {
+    final session = open(concertTicket(tonight));
+    await run(const Duration(seconds: 1));
+    final before = session.beatAtUs;
+    expect(world.backend.siteCalls, 1);
+
+    // 단조 시계는 잠든 5분을 모릅니다.
+    world.backend.extraUs += 5 * minute;
+    await run(const Duration(milliseconds: 400));
+    expect(world.backend.siteCalls, 2);
+    expect(session.beatAtUs, before - 5 * minute);
+  }, naps: true);
 
   test('티켓의 시각을 고치면 새 시각을 겨눈다', () async {
     final session = open(concertTicket(tonight));

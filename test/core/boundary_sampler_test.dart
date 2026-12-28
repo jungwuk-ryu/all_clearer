@@ -169,7 +169,7 @@ void main() {
 
   test('오차 한계는 시간이 흐를수록 넓어진다', () {
     const fix =
-        ClockFix(offsetUs: 10, errorUs: 5000, measuredAtUs: 0, driftPpm: 20);
+        ClockFix(offsetUs: 10, errorUs: 5000, measuredAtUs: 0);
     expect(fix.errorAt(0), 5000);
     expect(fix.errorAt(60 * 1000000), 6200);
     expect(fix.timeAt(100), 110);

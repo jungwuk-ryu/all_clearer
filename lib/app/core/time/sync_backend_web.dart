@@ -129,6 +129,7 @@ class WebSyncBackend implements SyncBackend {
           offsetUs: relay.fix.offsetUs + us(r['offsetMs']),
           errorUs: relay.fix.errorUs + us(r['errorMs']),
           maxErrorUs: relay.fix.errorUs + us(r['maxErrorMs']),
+          bracketUs: us(r['bracketMs']),
           requests: (r['samples'] as num?)?.toInt() ?? 1,
         ),
     ];
@@ -177,6 +178,7 @@ class WebSyncBackend implements SyncBackend {
           offsetUs: e.clockOffsetUs,
           errorUs: e.errorUs,
           maxErrorUs: e.maxErrorUs,
+          bracketUs: e.bracketUs,
           requests: e.samples,
         ),
       ],

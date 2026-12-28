@@ -9,8 +9,9 @@ MonotonicClock createPlatformClock() {
   try {
     if (Platform.isIOS || Platform.isMacOS) return _DarwinClock();
     if (Platform.isAndroid || Platform.isLinux) return _BootTimeClock();
+    if (Platform.isWindows) return _WindowsClock();
   } catch (_) {
-    // libc 심볼을 찾지 못하는 환경이라면 Stopwatch로도 충분히 동작합니다.
+    // 심볼을 찾지 못하는 환경이라면 Stopwatch로도 충분히 동작합니다.
   }
   return StopwatchClock();
 }
@@ -98,3 +99,46 @@ class _DarwinClock extends MonotonicClock {
   @override
   bool get isNative => true;
 }
+
+typedef _CounterNative = Int32 Function(Pointer<Int64>);
+typedef _CounterDart = int Function(Pointer<Int64>);
+
+/// Windows: `QueryPerformanceCounter`. 켜진 뒤로 센 값이라 isolate가 달라도 같고,
+/// 잠자는 동안에도 갑니다.
+class _WindowsClock extends MonotonicClock {
+  _WindowsClock._(this._read, this._frequency) : _ticks = calloc<Int64>();
+
+  factory _WindowsClock() {
+    final kernel = DynamicLibrary.open('kernel32.dll');
+    _CounterDart find(String name) => kernel
+        .lookupFunction<_CounterNative, _CounterDart>(name, isLeaf: true);
+    final frequency = using((arena) {
+      final hz = arena<Int64>();
+      find('QueryPerformanceFrequency')(hz);
+      return hz.value;
+    });
+    if (frequency <= 0) throw StateError('성능 카운터를 쓸 수 없습니다.');
+    return _WindowsClock._(find('QueryPerformanceCounter'), frequency);
+  }
+
+  final _CounterDart _read;
+  final int _frequency;
+  final Pointer<Int64> _ticks;
+
+  @override
+  int nowUs() {
+    _read(_ticks);
+    return ticksToUs(_ticks.value, _frequency);
+  }
+
+  @override
+  bool get survivesSleep => true;
+
+  @override
+  bool get isNative => true;
+}
+
+/// 카운터 값을 마이크로초로 바꿉니다. 먼저 곱하면 켜진 지 열흘 만에 64비트를
+/// 넘습니다.
+int ticksToUs(int ticks, int frequency) =>
+    ticks ~/ frequency * 1000000 + ticks % frequency * 1000000 ~/ frequency;

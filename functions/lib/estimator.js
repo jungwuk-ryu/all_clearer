@@ -221,6 +221,8 @@ class BoundaryEstimator {
         Math.max(maxError, 1000),
       ),
       maxError: Math.max(maxError, halfWidth),
+      // 가정 없이 측정값만으로 초가 바뀌는 순간을 가둔 폭.
+      bracket: this.evidence.hi - this.evidence.lo,
       agreement: agree / this.probes.length,
       samples: this.probes.length,
     };

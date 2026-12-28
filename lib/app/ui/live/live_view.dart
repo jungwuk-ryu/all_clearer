@@ -289,7 +289,7 @@ class _LiveViewState extends State<LiveView>
       children: [
         Text(
             remaining
-                ? switch (session.state.owner) {
+                ? switch (session.owner) {
                     ClockOwner.server => '서버 시각',
                     ClockOwner.standard => '표준시',
                     ClockOwner.device => '기기 시각',
@@ -342,7 +342,8 @@ class _Header extends StatelessWidget {
     final ticket = session.ticket;
     final when = session.rehearsal
         ? '실전 리허설'
-        : openingText(ticket.opening, nowUs: session.state.nowUs());
+        : openingText(ticket.opening,
+            nowUs: session.clockUs(session.services.clock.nowUs()));
     return SingleChildScrollView(
       physics: const NeverScrollableScrollPhysics(),
       child: Column(

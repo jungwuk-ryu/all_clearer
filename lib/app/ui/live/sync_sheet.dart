@@ -67,22 +67,21 @@ class _SyncSheetState extends State<SyncSheet> {
         : state.sync(force: true));
   }
 
-  void _pin(ClockBasis basis) {
-    state.basis = basis;
-    final session = widget.session;
-    if (session != null) session.edit(session.ticket.copyWith(basis: basis));
-  }
-
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: state,
+        listenable: widget.session ?? state,
         builder: (context, _) {
           final colors = AppColors.of(context);
-          final result = state.effective;
+          final session = widget.session;
+          final result = session?.result ?? state.result;
           final steps = state.isMeasuring
               ? _live
               : result?.site?.steps ?? const <int>[];
           final now = widget.services.clock.nowUs();
+          // 서로 다른 두 시계를 모두 알아야 고를 것이 있습니다.
+          final canChoose = session != null &&
+              result?.serverClock != null &&
+              result?.standard != null;
           final error = state.isMeasuring && state.progress != null
               ? state.progress!.errorUs
               : result?.clock.errorAt(now);
@@ -139,26 +138,33 @@ class _SyncSheetState extends State<SyncSheet> {
               Prose(
                 state.isMeasuring
                     ? '요청을 보낼 때마다 오차가 줄어들어요. 몇 초면 끝나요.'
-                    : verdictDetail(result, borrowed: state.borrowsStandard),
+                    : switch (canChoose ? session.ticket.basis : null) {
+                        ClockBasis.server => '아래에서 고른 대로 서버 시계로 세고 있어요.',
+                        ClockBasis.standard => '아래에서 고른 대로 표준시로 세고 있어요.',
+                        _ => verdictDetail(result,
+                            borrowed: state.borrowsStandard,
+                            canChoose: canChoose),
+                      },
                 style: AppText.body.copyWith(color: colors.textDim),
               ),
               if (!state.isMeasuring && result != null) ...[
                 const SizedBox(height: 22),
                 _Comparison(
                     services: widget.services, result: result),
-                if (result.serverClock != null && result.standard != null) ...[
+                if (canChoose) ...[
                   const SizedBox(height: 22),
                   Text('기준 시계',
                       style: AppText.label.copyWith(color: colors.textDim)),
                   const SizedBox(height: 8),
                   Segmented<ClockBasis>(
-                    value: state.basis,
+                    value: session.ticket.basis,
                     items: const {
                       ClockBasis.auto: '자동',
                       ClockBasis.server: '서버',
                       ClockBasis.standard: '표준시',
                     },
-                    onChanged: _pin,
+                    onChanged: (basis) => session
+                        .edit(session.ticket.copyWith(basis: basis)),
                   ),
                 ],
               ],
@@ -178,7 +184,9 @@ String verdictHeadline(SyncResult? result, TimeSource source,
   final ahead = result.serverAheadUs ?? 0;
   return switch (result.verdict) {
     ClockVerdict.matched => '$name 서버는 한국 표준시와 같아요.',
-    ClockVerdict.lagging => '서버 시계는 맞지만, 시각 표시가 늦게 바뀌어요.',
+    ClockVerdict.lagging => result.site!.isSteady
+        ? '$name 서버가 알려주는 시각은 표준시보다 ${durationText(ahead)} 늦어요.'
+        : '서버 시계는 맞지만, 시각 표시가 늦게 바뀌어요.',
     ClockVerdict.skewed => '$name 서버는 표준시보다 '
         '${durationText(ahead)} ${ahead > 0 ? '빨라요' : '느려요'}.',
     ClockVerdict.unstable => '물어볼 때마다 다른 시각을 알려줘요.',
@@ -192,18 +200,25 @@ String verdictHeadline(SyncResult? result, TimeSource source,
   };
 }
 
-String verdictDetail(SyncResult? result, {bool borrowed = false}) {
+/// [canChoose]는 바로 아래에 기준 시계를 고르는 칸이 있는지입니다.
+String verdictDetail(SyncResult? result,
+    {bool borrowed = false, bool canChoose = false}) {
   if (result == null) {
     return borrowed
         ? '아래 버튼을 누르면 이 서버의 시계도 재서 견주어 봐요.'
         : '아래 버튼을 눌러 맞춰 주세요.';
   }
+  if (result.site != null && result.failure != null) {
+    return '이번에는 서버가 대답하지 않아, 앞서 잰 값을 그대로 쓰고 있어요.';
+  }
   final requests = result.site?.requests ?? 0;
   return switch (result.verdict) {
     ClockVerdict.matched =>
       '요청 $requests번으로 서버의 초가 바뀌는 순간을 찾아 표준시와 견주어 봤어요.',
-    ClockVerdict.lagging =>
-      '연결할 때마다 표시가 다르게 늦어서, 더 정확한 표준시를 따라요.',
+    ClockVerdict.lagging => result.site!.isSteady
+        ? '시각 표시를 1초에 한 번만 새로 쓰는 서버가 이렇게 보여요. 그래서 표준시를 따라요.'
+            '${canChoose ? ' 서버 시계가 정말 느린 곳이라면 아래에서 서버로 바꿔 주세요.' : ''}'
+        : '연결할 때마다 표시가 다르게 늦어서, 더 정확한 표준시를 따라요.',
     ClockVerdict.skewed => '오픈은 서버 시계로 이루어지므로 서버를 따라요.',
     ClockVerdict.unstable => '서버 여러 대의 시계가 제각각이라, 표준시를 따라요.',
     ClockVerdict.unverified =>

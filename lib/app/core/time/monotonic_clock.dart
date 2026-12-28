@@ -20,11 +20,13 @@ abstract class MonotonicClock {
   /// 기기가 잠든 동안에도 계속 가는 시계인지.
   bool get survivesSleep;
 
-  /// 네이티브 코드(PiP, 진동)와 같은 시계를 공유하는지.
+  /// 네이티브 코드(PiP, 진동)나 다른 isolate와 같은 시계를 공유하는지.
   bool get isNative;
 }
 
-/// `Stopwatch` 기반 시계. 웹과 데스크톱, 그리고 FFI를 쓸 수 없는 환경에서 씁니다.
+/// `Stopwatch` 기반 시계. 웹과, FFI를 쓸 수 없는 환경에서 씁니다.
+///
+/// 만든 때를 0으로 치므로 다른 isolate에서 만든 것과는 값이 다릅니다.
 class StopwatchClock extends MonotonicClock {
   StopwatchClock() : _stopwatch = Stopwatch()..start();
 

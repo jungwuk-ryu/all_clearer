@@ -64,6 +64,7 @@ class BoundaryEstimate {
     required this.clockOffsetUs,
     required this.errorUs,
     required this.maxErrorUs,
+    required this.bracketUs,
     required this.arrivalOffsetUs,
     required this.arrivalErrorUs,
     required this.minRttUs,
@@ -81,6 +82,9 @@ class BoundaryEstimate {
 
   /// 이론적인 한계(±). 가는 길과 오는 길이 아무리 달라도 넘지 않습니다.
   final int maxErrorUs;
+
+  /// 가정 없이 측정값만으로 초가 바뀌는 순간을 가둔 폭.
+  final int bracketUs;
 
   /// 지금 보낸 요청이 서버에 닿는 서버 시각 = 단조 시계 + [arrivalOffsetUs].
   ///
@@ -237,6 +241,7 @@ class BoundaryEstimator {
         math.max(maxError, 1000),
       ),
       maxErrorUs: math.max(maxError, halfWidth),
+      bracketUs: _evidence!.width,
       arrivalOffsetUs: stamp - _processingUs + excess ~/ 2,
       arrivalErrorUs: halfWidth + jitter ~/ 2 + 500,
       minRttUs: minRttUs,

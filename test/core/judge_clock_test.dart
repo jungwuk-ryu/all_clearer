@@ -1,3 +1,4 @@
+import 'package:allclearer/app/core/time/boundary_sampler.dart';
 import 'package:allclearer/app/core/time/clock_fix.dart';
 import 'package:allclearer/app/core/time/sync_types.dart';
 import 'package:allclearer/app/core/time/time_source.dart';
@@ -13,17 +14,22 @@ StandardMeasurement _standard({int errorUs = 4000}) => StandardMeasurement(
       agreed: 4,
     );
 
-SiteMeasurement _site(List<int> gapsMs) => SiteMeasurement(
-      readings: [
-        for (final gap in gapsMs)
-          ServerReading(
-            offsetUs: _truth + gap * 1000,
-            errorUs: 7000,
-            maxErrorUs: 14000,
-            requests: 6,
-          ),
-      ],
-      measuredAtUs: 0,
+ServerReading _read(int gapMs, {int maxErrorMs = 14, int bracketMs = 20}) =>
+    ServerReading(
+      offsetUs: _truth + gapMs * 1000,
+      errorUs: maxErrorMs * 500,
+      maxErrorUs: maxErrorMs * 1000,
+      bracketUs: bracketMs * 1000,
+      requests: 6,
+    );
+
+SiteMeasurement _site(List<int> gapsMs, {int atUs = 0}) =>
+    _measured([for (final gap in gapsMs) _read(gap)], atUs: atUs);
+
+SiteMeasurement _measured(List<ServerReading> readings, {int atUs = 0}) =>
+    SiteMeasurement(
+      readings: readings,
+      measuredAtUs: atUs,
       networkRttUs: 20000,
       httpRttUs: 21000,
       jitterUs: 2000,
@@ -45,6 +51,56 @@ void main() {
     expect(r.verdict, ClockVerdict.lagging);
     expect(r.clock.offsetUs, _truth);
     expect(r.serverClock!.offsetUs, _truth - 182000);
+  });
+
+  test('늘 같은 만큼 1초 안쪽으로 늦어도 표시가 늦는 것으로 본다', () {
+    // 서버가 한 대뿐이면 늦는 정도가 늘 같습니다. 시계가 정말 느린 것과 구별되지
+    // 않으니, 틀렸을 때 덜 아픈 쪽을 고릅니다.
+    final r = judgeClock(_source, _site([-500, -503, -498]), _standard());
+    expect(r.verdict, ClockVerdict.lagging);
+    expect(r.clock.offsetUs, _truth);
+    expect(r.site!.spreadUs, 5000);
+    // 표시가 앞서는 일은 없으므로, 빠른 것은 정말 빠른 것입니다.
+    expect(judgeClock(_source, _site([500, 503, 498]), _standard()).verdict,
+        ClockVerdict.skewed);
+  });
+
+  test('흐릿하게 읽은 것이 섞여도 또렷한 것으로 판단한다', () {
+    // 세 번째 연결은 대답을 두 번 하다 말아서 ±400ms로밖에 모릅니다.
+    final r = judgeClock(
+      _source,
+      _measured([
+        _read(302),
+        _read(298),
+        _read(120, maxErrorMs: 400, bracketMs: 700),
+      ]),
+      _standard(),
+    );
+    expect(r.verdict, ClockVerdict.skewed);
+    expect(r.clock.offsetUs, closeTo(_truth + 300000, 3000));
+  });
+
+  test('흐릿하게 읽은 것뿐이면 맞는지 틀리는지 말하지 않는다', () {
+    final blurred = _read(120, maxErrorMs: 400, bracketMs: 700);
+    final r = judgeClock(_source, _measured([blurred]), _standard());
+    expect(r.verdict, ClockVerdict.standardOnly);
+    expect(r.clock.offsetUs, _truth);
+    expect(r.failure, SyncFailure.timeout);
+    // 흐릿해도 다르다는 것만은 확실하면 서버를 따릅니다.
+    final far = _read(2300, maxErrorMs: 400, bracketMs: 700);
+    expect(judgeClock(_source, _measured([far]), _standard()).verdict,
+        ClockVerdict.skewed);
+    // 견줄 표준시가 없으면 그것이라도 씁니다.
+    expect(judgeClock(_source, _measured([blurred]), null).verdict,
+        ClockVerdict.unverified);
+  });
+
+  test('두 시계를 잰 때가 떨어져 있으면 그사이 흐른 만큼 봐준다', () {
+    const hour = 3600000000;
+    expect(judgeClock(_source, _site([60]), _standard()).verdict,
+        ClockVerdict.skewed);
+    expect(judgeClock(_source, _site([60], atUs: hour), _standard()).verdict,
+        ClockVerdict.matched);
   });
 
   test('모든 서버가 한결같이 빠르면 서버 시계를 따른다', () {

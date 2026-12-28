@@ -63,7 +63,13 @@ void main() {
         {'requests': 2, 'errorMs': 61, 'rttMs': 20.9},
         {
           'readings': [
-            {'offsetMs': 3200.25, 'errorMs': 4.5, 'maxErrorMs': 6, 'samples': 9},
+            {
+              'offsetMs': 3200.25,
+              'errorMs': 4.5,
+              'maxErrorMs': 6,
+              'bracketMs': 21.5,
+              'samples': 9,
+            },
             {'offsetMs': 3199, 'errorMs': 5, 'maxErrorMs': 7, 'samples': 4},
           ],
           'agreement': .9,

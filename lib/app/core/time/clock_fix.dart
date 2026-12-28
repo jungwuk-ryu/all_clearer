@@ -1,17 +1,20 @@
 import 'dart:math' as math;
 
+/// [us]가 흐르는 동안 기기의 수정 발진기가 어긋날 수 있는 정도. 스마트폰에는 넉넉한
+/// 20ppm(1분에 1.2ms)으로 봅니다.
+int driftOver(int us) => us * 20 ~/ 1000000;
+
 /// 어떤 시계(서버, 표준시, 기기)를 단조 시계 위에서 읽는 방법.
 ///
 /// `시각(µs, epoch) = 단조시계(µs) + offsetUs`
 ///
 /// 측정한 순간의 오차 한계([errorUs])와 함께 보관하고, 시간이 지날수록 수정
-/// 발진기의 흐름([driftPpm])만큼 오차를 넓혀서 정직하게 보여줍니다.
+/// 발진기의 흐름([driftOver])만큼 오차를 넓혀서 정직하게 보여줍니다.
 class ClockFix {
   const ClockFix({
     required this.offsetUs,
     required this.errorUs,
     required this.measuredAtUs,
-    this.driftPpm = 20,
   });
 
   final int offsetUs;
@@ -22,27 +25,15 @@ class ClockFix {
   /// 측정이 끝난 단조 시각.
   final int measuredAtUs;
 
-  /// 스마트폰 수정 발진기의 보수적인 상대 오차. 20ppm = 1분에 1.2ms.
-  final double driftPpm;
-
   int timeAt(int monotonicUs) => monotonicUs + offsetUs;
 
   int monotonicAt(int epochUs) => epochUs - offsetUs;
 
-  int errorAt(int monotonicUs) {
-    final age = math.max(0, monotonicUs - measuredAtUs);
-    return errorUs + (age * driftPpm / 1e6).round();
-  }
+  int errorAt(int monotonicUs) =>
+      errorUs + driftOver(math.max(0, monotonicUs - measuredAtUs));
 
   Duration ageAt(int monotonicUs) =>
       Duration(microseconds: math.max(0, monotonicUs - measuredAtUs));
-
-  ClockFix shifted(int deltaUs) => ClockFix(
-        offsetUs: offsetUs + deltaUs,
-        errorUs: errorUs,
-        measuredAtUs: measuredAtUs,
-        driftPpm: driftPpm,
-      );
 
   @override
   String toString() =>

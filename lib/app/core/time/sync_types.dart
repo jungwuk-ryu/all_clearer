@@ -29,6 +29,7 @@ class ServerReading {
     required this.errorUs,
     required this.maxErrorUs,
     required this.requests,
+    this.bracketUs = 0,
   });
 
   /// 이 서버가 알려준 시각 − 단조 시계.
@@ -36,6 +37,15 @@ class ServerReading {
   final int errorUs;
   final int maxErrorUs;
   final int requests;
+
+  /// 초가 바뀌는 순간을 가둔 폭.
+  final int bracketUs;
+
+  /// 초가 바뀌는 순간을 제대로 가두었는지.
+  ///
+  /// 대답이 한두 번 오다 끊기면 서버의 시각을 몇백 ms 폭으로밖에 모릅니다. 그런
+  /// 값으로는 표준시와 같다고 말할 수 없습니다.
+  bool get isSharp => bracketUs <= 120000;
 }
 
 /// 사이트 한 곳을 측정한 결과. isolate 사이를 오가므로 단순한 값만 담습니다.
@@ -65,6 +75,27 @@ class SiteMeasurement {
   final List<int> steps;
 
   int get requests => readings.fold(0, (sum, r) => sum + r.requests);
+
+  /// 다른 것보다 훨씬 흐릿하게 읽은 것을 빼고, 느린 시계부터 늘어놓은 것.
+  List<ServerReading> get clear {
+    final best = readings.map((r) => r.maxErrorUs).reduce(math.min);
+    return [
+      for (final r in readings)
+        if (r.maxErrorUs <= best * 3 + 20000) r,
+    ]..sort((a, b) => a.offsetUs.compareTo(b.offsetUs));
+  }
+
+  /// 연결마다 읽은 시계가 서로 벌어진 정도.
+  int get spreadUs => clear.last.offsetUs - clear.first.offsetUs;
+
+  /// 연결을 바꿔 가며 재도 늘 같은 시각을 알려 주는지.
+  bool get isSteady => spreadUs <= 80000;
+
+  /// 서버마다 조금씩 다른 시계의 가운데.
+  ServerReading get middle {
+    final sorted = clear;
+    return sorted[sorted.length ~/ 2];
+  }
 }
 
 /// 표준시를 어떻게 구했는지.
@@ -91,7 +122,7 @@ enum ClockVerdict {
   /// 서버 시계가 표준시와 일치함.
   matched,
 
-  /// 서버의 시각 '표시'가 늦게 갱신됨. 시계 자체는 표준시로 봄.
+  /// 서버의 시각 '표시'가 0~1초 늦음. 시계 자체는 표준시로 봄.
   lagging,
 
   /// 서버 시계가 정말로 어긋나 있음. 서버 시계를 따름.
@@ -133,8 +164,12 @@ class SyncResult {
   final SiteMeasurement? site;
   final StandardMeasurement? standard;
 
-  /// 서버를 재지 못했다면 그 이유.
+  /// 서버를 재지 못했다면 그 이유. 먼저 재어 둔 것([site])이 있으면 그것을 이어서
+  /// 씁니다.
   final SyncFailure? failure;
+
+  /// 이 결과를 잰 단조 시각.
+  int get measuredAtUs => site?.measuredAtUs ?? clock.measuredAtUs;
 
   /// 서버가 알려준 시각이 표준시보다 빠른(+) 또는 느린(−) 정도.
   int? get serverAheadUs {
@@ -181,14 +216,21 @@ enum ClockOwner { server, standard, device }
 /// 일부 서버입니다. 시각을 표시하는 문자열을 1초에 한 번만 갱신하는 서버는 시계가
 /// 정확해도 `Date`가 0~1초씩 늦게 나오고, 그 정도가 서버마다 다릅니다. 이런 값을
 /// 곧이곧대로 믿으면 "잴 때마다 다르고, 늘 조금씩 늦는" 시계가 됩니다.
+///
+/// 서버가 한 대뿐이면 늦는 정도가 늘 같아서, 시계가 정말 느린 것과 구별되지 않습니다.
+/// 그럴 때도 표시가 늦는 것으로 봅니다. 그런 프로그램이 흔하기도 하고, 잘못 봤을 때
+/// 조금 일찍 누르는 쪽이 1초 늦는 쪽보다 덜 아픕니다.
+///
+/// [failure]는 [site]가 방금 잰 것이 아니라 먼저 재어 둔 것일 때, 이번에 재지 못한
+/// 이유입니다.
 SyncResult judgeClock(
   SiteSource source,
   SiteMeasurement site,
-  StandardMeasurement? standard,
-) {
-  final sorted = [...site.readings]
-    ..sort((a, b) => a.offsetUs.compareTo(b.offsetUs));
-  final middle = sorted[sorted.length ~/ 2];
+  StandardMeasurement? standard, {
+  SyncFailure? failure,
+}) {
+  final readings = site.clear;
+  final middle = site.middle;
   final serverClock = ClockFix(
     offsetUs: middle.offsetUs,
     errorUs: middle.errorUs,
@@ -202,22 +244,41 @@ SyncResult judgeClock(
         serverClock: serverClock,
         site: site,
         standard: standard,
+        failure: failure,
       );
 
   if (standard == null) return result(ClockVerdict.unverified, serverClock);
 
+  // 두 시계를 잰 때가 떨어져 있으면, 그사이 기기의 발진기가 흐른 만큼은 봐줍니다.
   final truth = standard.clock;
-  final gaps = [for (final r in sorted) r.offsetUs - truth.offsetUs];
-  final matched = sorted.every((r) => matchesStandard(r, truth));
-  if (matched) return result(ClockVerdict.matched, truth);
+  final drifted = ClockFix(
+    offsetUs: truth.offsetUs,
+    errorUs: truth.errorUs +
+        driftOver((site.measuredAtUs - truth.measuredAtUs).abs()),
+    measuredAtUs: site.measuredAtUs,
+  );
+  if (readings.every((r) => matchesStandard(r, drifted))) {
+    if (readings.any((r) => r.isSharp)) {
+      return result(ClockVerdict.matched, truth);
+    }
+    // 다르다고 할 근거가 없을 뿐, 같다고 할 근거도 없습니다.
+    return SyncResult(
+      source: source,
+      verdict: ClockVerdict.standardOnly,
+      clock: truth,
+      standard: standard,
+      failure: failure ?? SyncFailure.timeout,
+    );
+  }
 
-  final slack = sorted.map((r) => r.maxErrorUs).reduce(math.max) +
-      truth.errorUs;
-  final allBehind = gaps.every((g) => g <= slack && g >= -maxDateLagUs - slack);
+  int slackOf(ServerReading r) => r.maxErrorUs + drifted.errorUs;
+  int gapOf(ServerReading r) => r.offsetUs - truth.offsetUs;
+  final allBehind = readings.every((r) =>
+      gapOf(r) <= slackOf(r) && gapOf(r) >= -maxDateLagUs - slackOf(r));
   if (allBehind) return result(ClockVerdict.lagging, truth);
 
-  final spread = gaps.last - gaps.first;
-  if (spread <= math.max(80000, slack * 2)) {
+  final slack = readings.map(slackOf).reduce(math.max);
+  if (site.isSteady || site.spreadUs <= slack * 2) {
     return result(ClockVerdict.skewed, serverClock);
   }
   return result(ClockVerdict.unstable, truth);

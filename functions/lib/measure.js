@@ -122,6 +122,7 @@ async function measure({ clock, connect, networkRtt }, onProgress = () => {}) {
       offsetMs: ms(r.offset - standard.offset),
       errorMs: ms(r.error),
       maxErrorMs: ms(r.maxError),
+      bracketMs: ms(r.bracket),
       samples: r.samples,
     })),
     agreement: first.estimate.agreement,

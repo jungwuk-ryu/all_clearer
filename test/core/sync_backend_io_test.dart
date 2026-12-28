@@ -4,6 +4,7 @@ import 'package:allclearer/app/core/time/boundary_estimator.dart';
 import 'package:allclearer/app/core/time/boundary_sampler.dart';
 import 'package:allclearer/app/core/time/clock_fix.dart';
 import 'package:allclearer/app/core/time/monotonic_clock.dart';
+import 'package:allclearer/app/core/time/monotonic_clock_ffi.dart';
 import 'package:allclearer/app/core/time/sync_backend_io.dart';
 import 'package:allclearer/app/core/time/sync_types.dart';
 import 'package:allclearer/app/core/time/time_source.dart';
@@ -95,6 +96,53 @@ void main() {
     expect(progress.first, greaterThan(progress.last));
     expect(server.requests, lessThanOrEqualTo(14));
     expect(measured.networkRttUs, lessThan(20000));
+  });
+
+  test('isolate마다 따로 가는 시계로도 바르게 잰다', () async {
+    // FFI를 쓸 수 없는 곳의 시계는 만든 때가 0이라, 다른 isolate에서 만들면 값이
+    // 다릅니다.
+    final clock = StopwatchClock();
+    await Future<void>.delayed(const Duration(milliseconds: 1200));
+    final server = await ClockServer.start(aheadUs: (_) => 0);
+    addTearDown(server.stop);
+    final measured =
+        await IoSyncBackend(clock: clock).measureSite(server.source);
+    final truth = DateTime.now().microsecondsSinceEpoch - clock.nowUs();
+    expect((measured.readings.single.offsetUs - truth).abs(), lessThan(8000));
+    expect(measured.readings.single.isSharp, isTrue);
+  });
+
+  test('윈도우의 카운터는 오래 켜 두어도 넘치지 않는다', () {
+    const hz = 10000000;
+    expect(ticksToUs(12345678, hz), 1234567);
+    // 3년 동안 켜 둔 컴퓨터.
+    const ticks = 3 * 365 * 86400 * hz + 7;
+    expect(ticksToUs(ticks, hz), 3 * 365 * 86400 * 1000000);
+    expect(ticksToUs(2441406 * 5 + 1, 2441406), 5000000);
+  });
+
+  test('어긋난 것을 이미 아는 서버는 한 번만 확인하고 끝낸다', () async {
+    const ahead = 3217000;
+    final server = await ClockServer.start(aheadUs: (_) => ahead);
+    addTearDown(server.stop);
+    final standard = standardNow();
+    final measured = await backend.measureSite(
+      server.source,
+      plan: SamplingPlan.refresh(guesses: [
+        ClockGuess(
+            offsetUs: standard.clock.offsetUs, errorUs: 2000, weight: .25),
+        ClockGuess(
+            offsetUs: standard.clock.offsetUs + ahead - 3000,
+            errorUs: 6000,
+            weight: .6),
+      ]),
+    );
+    final result = judgeClock(server.source, measured, standard);
+    expect(measured.readings, hasLength(1));
+    expect(server.requests, lessThanOrEqualTo(8));
+    expect(result.verdict, ClockVerdict.skewed);
+    expect((result.clock.offsetUs - standard.clock.offsetUs - ahead).abs(),
+        lessThan(8000));
   });
 
   test('표준시와 맞는 서버는 몇 번만 묻고 끝낸다', () async {

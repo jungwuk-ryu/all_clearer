@@ -357,10 +357,10 @@ class SyncGauge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: session.state,
+        listenable: session,
         builder: (context, _) {
           final state = session.state;
-          final result = state.effective;
+          final result = session.result;
           final colors = AppColors.of(context);
           final now = session.services.clock.nowUs();
           final String value;
@@ -378,7 +378,7 @@ class SyncGauge extends StatelessWidget {
             label = '기기 시계';
           } else {
             value = errorText(session.clock.errorAt(now));
-            label = verdictText(result, state.basis, brief: true);
+            label = verdictText(result, session.ticket.basis, brief: true);
           }
           return Gauge(
             value: value,

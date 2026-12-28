@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:allclearer/app/core/time/boundary_sampler.dart';
+import 'package:allclearer/app/core/time/clock_fix.dart';
 import 'package:allclearer/app/core/time/clock_service.dart';
 import 'package:allclearer/app/core/time/monotonic_clock.dart';
 import 'package:allclearer/app/core/time/sync_types.dart';
@@ -16,12 +17,30 @@ class _Backend extends FakeBackend {
   Object? error;
   Completer<void>? gate;
   SamplingPlan? plan;
-  int standardCalls = 0;
+
+  /// 초가 바뀌는 순간을 가둔 폭. 대답이 한두 번 오다 끊기면 몇백 ms가 됩니다.
+  int bracketUs = 0;
+
+  /// 표준시를 구한 오차.
+  int standardErrorUs = 2600;
+
+  /// 재는 동안 벌어지는 일.
+  void Function()? during;
 
   @override
   Future<StandardMeasurement?> measureStandard() async {
-    standardCalls++;
-    return super.measureStandard();
+    final fine = await super.measureStandard();
+    return fine == null
+        ? null
+        : StandardMeasurement(
+            clock: ClockFix(
+                offsetUs: fine.clock.offsetUs,
+                errorUs: standardErrorUs,
+                measuredAtUs: fine.clock.measuredAtUs),
+            via: fine.via,
+            servers: fine.servers,
+            agreed: fine.agreed,
+          );
   }
 
   @override
@@ -32,11 +51,31 @@ class _Backend extends FakeBackend {
   }) async {
     this.plan = plan;
     await gate?.future;
+    during?.call();
     if (error case final e?) {
       siteCalls++;
       throw e;
     }
-    return super.measureSite(site, plan: plan, onProgress: onProgress);
+    final fine =
+        await super.measureSite(site, plan: plan, onProgress: onProgress);
+    if (bracketUs == 0) return fine;
+    return SiteMeasurement(
+      readings: [
+        ServerReading(
+          offsetUs: fine.readings.first.offsetUs - bracketUs ~/ 3,
+          errorUs: bracketUs ~/ 2,
+          maxErrorUs: bracketUs,
+          bracketUs: bracketUs,
+          requests: 2,
+        ),
+      ],
+      measuredAtUs: fine.measuredAtUs,
+      networkRttUs: fine.networkRttUs,
+      httpRttUs: fine.httpRttUs,
+      jitterUs: fine.jitterUs,
+      agreement: 1,
+      steps: const [500000],
+    );
   }
 }
 
@@ -124,12 +163,12 @@ void main() {
     final state = alone.stateOf(site);
     await state.sync();
     expect(state.result!.verdict, ClockVerdict.deviceOnly);
-    expect(state.nowUs(), clock.us + offset + backend.deviceAheadUs);
+    expect(state.clock.offsetUs, offset + backend.deviceAheadUs);
 
     // 자동 시간 설정이 폰의 시계를 바로잡습니다.
     backend.deviceAheadUs = 0;
-    expect(state.nowUs(), clock.us + offset);
-    expect(state.nowUs(), alone.standardNowUs());
+    expect(state.clock.offsetUs, offset);
+    expect(alone.standardNowUs(), clock.us + offset);
   });
 
   test('뜻밖의 오류는 알리되 시계는 멈추지 않는다', () async {
@@ -146,38 +185,38 @@ void main() {
   });
 
   test('지금 누구의 시계로 세는지 그대로 말한다', () async {
+    ClockOwner owner(ClockState state, [ClockBasis basis = ClockBasis.auto]) =>
+        state.ownerFor(basis);
     final state = service.stateOf(site);
-    expect(state.owner, ClockOwner.device, reason: '아무것도 모를 때');
+    expect(owner(state), ClockOwner.device, reason: '아무것도 모를 때');
     await service.standard();
-    expect(state.owner, ClockOwner.standard, reason: '서버는 아직 재기 전');
+    expect(owner(state), ClockOwner.standard, reason: '서버는 아직 재기 전');
     await state.sync();
-    expect(state.owner, ClockOwner.server);
-    state.basis = ClockBasis.standard;
-    expect(state.owner, ClockOwner.standard);
-    state.basis = ClockBasis.server;
-    expect(state.owner, ClockOwner.server);
+    expect(owner(state), ClockOwner.server);
+    expect(owner(state, ClockBasis.standard), ClockOwner.standard);
+    expect(owner(state, ClockBasis.server), ClockOwner.server);
 
     // 서버의 표시가 늦게 바뀌는 곳에서는 표준시로 셉니다.
     backend.serverAheadUs = -400000;
-    state.basis = ClockBasis.auto;
     await state.sync(force: true);
     expect(state.result!.verdict, ClockVerdict.lagging);
-    expect(state.owner, ClockOwner.standard);
+    expect(owner(state), ClockOwner.standard);
+    expect(owner(state, ClockBasis.server), ClockOwner.server);
 
-    expect(service.stateOf(const DeviceSource()).owner, ClockOwner.device);
+    expect(owner(service.stateOf(const DeviceSource())), ClockOwner.device);
     final standard = service.stateOf(const StandardSource());
     await standard.sync();
-    expect(standard.owner, ClockOwner.standard);
+    expect(owner(standard), ClockOwner.standard);
 
     // 표준시도 구하지 못했다가 나중에 구하면 이름도 함께 바뀝니다.
     backend.online = false;
     final alone = ClockService(backend: backend, clock: clock);
     final lonely = alone.stateOf(site);
     await lonely.sync();
-    expect(lonely.owner, ClockOwner.device);
+    expect(owner(lonely), ClockOwner.device);
     backend.online = true;
     await alone.standard();
-    expect(lonely.owner, ClockOwner.standard);
+    expect(owner(lonely), ClockOwner.standard);
     expect(lonely.clock.offsetUs, offset);
   });
 
@@ -187,9 +226,199 @@ void main() {
     await state.sync();
     expect(state.result!.verdict, ClockVerdict.skewed);
     expect(state.clock.offsetUs, closeTo(offset + 3000000, 1000));
-    state.basis = ClockBasis.standard;
+    expect(state.clockFor(ClockBasis.standard).offsetUs, offset);
+    expect(state.clockFor(ClockBasis.server).offsetUs,
+        closeTo(offset + 3000000, 1000));
+  });
+
+  group('먼저 잘 재어 둔 시계를', () {
+    const ahead = 2310000;
+
+    /// 서버가 2.31초 빠른 것을 재어 둡니다.
+    Future<ClockState> measured() async {
+      backend.serverAheadUs = ahead;
+      final state = service.stateOf(site);
+      await state.sync();
+      expect(state.result!.verdict, ClockVerdict.skewed);
+      clock.advance(const Duration(minutes: 5));
+      return state;
+    }
+
+    test('다시 재다 실패했다고 버리지 않는다', () async {
+      final state = await measured();
+      final good = state.clock.offsetUs;
+      backend.error = const SyncException(SyncFailure.timeout);
+      await state.sync(force: true);
+      expect(state.result!.failure, SyncFailure.timeout);
+      expect(state.result!.verdict, ClockVerdict.skewed);
+      expect(state.clock.offsetUs, good);
+      expect(state.clockFor(ClockBasis.server).offsetUs, good);
+      // 언제 잰 것인지는 속이지 않습니다.
+      expect(state.clock.errorAt(clock.us),
+          state.clock.errorUs + driftOver(300000000));
+    });
+
+    test('겨우 두어 번 대답을 듣고 바꾸지 않는다', () async {
+      final state = await measured();
+      final good = state.clock.offsetUs;
+      backend.bracketUs = 480000;
+      await state.sync(force: true);
+      expect(state.result!.failure, SyncFailure.timeout);
+      expect(state.clock.offsetUs, good);
+    });
+
+    test('서버의 시계가 정말 바뀌었으면 놓아준다', () async {
+      final state = await measured();
+      backend.serverAheadUs = 0;
+      await state.sync(force: true);
+      expect(state.result!.failure, isNull);
+      expect(state.result!.verdict, ClockVerdict.matched);
+      expect(state.clock.offsetUs, offset);
+    });
+
+    test('한 시간이 지나면 더 믿지 않는다', () async {
+      final state = await measured();
+      clock.advance(const Duration(minutes: 56));
+      backend.error = const SyncException(SyncFailure.timeout);
+      await state.sync(force: true);
+      expect(state.result!.verdict, ClockVerdict.standardOnly);
+      expect(state.clock.offsetUs, offset);
+    });
+
+    test('다시 잴 때는 그 자리부터 찔러 본다', () async {
+      final state = await measured();
+      await state.sync(force: true);
+      final guesses = backend.plan!.guesses;
+      expect(guesses.first.offsetUs, offset, reason: '첫 번째는 늘 표준시');
+      expect(guesses.last.offsetUs, closeTo(offset + ahead, 1000));
+      expect(guesses.last.weight, greaterThan(guesses.first.weight));
+    });
+  });
+
+  test('두어 번 듣고 만 것으로 표준시와 같다고 하지 않는다', () async {
+    backend.bracketUs = 480000;
+    final state = service.stateOf(site);
+    await state.sync();
+    expect(state.result!.verdict, ClockVerdict.standardOnly);
+    expect(state.result!.failure, SyncFailure.timeout);
     expect(state.clock.offsetUs, offset);
-    state.basis = ClockBasis.server;
-    expect(state.clock.offsetUs, closeTo(offset + 3000000, 1000));
+  });
+
+  test('서버가 대답하지 않았으면 20초 뒤에는 다시 물어본다', () async {
+    backend.error = const SyncException(SyncFailure.timeout);
+    await service.sync(site);
+    clock.advance(const Duration(seconds: 19));
+    await service.sync(site);
+    expect(backend.siteCalls, 1);
+    clock.advance(const Duration(seconds: 2));
+    await service.sync(site);
+    expect(backend.siteCalls, 2);
+
+    // 시각을 알려 주지 않는 서버는 자꾸 물어도 소용이 없습니다.
+    backend.error = const SyncException(SyncFailure.noDate);
+    await service.sync(site, force: true);
+    clock.advance(const Duration(minutes: 2));
+    await service.sync(site);
+    expect(backend.siteCalls, 3);
+  });
+
+  test('또렷한 표준시를 흐릿한 것으로 바꾸지 않는다', () async {
+    await service.standard();
+    backend.standardErrorUs = 350000;
+    clock.advance(const Duration(minutes: 6));
+    final kept = await service.standard();
+    expect(kept!.clock.errorUs, 2600);
+
+    // 몇 시간이 지나 흐릿해졌으면 새것이 낫습니다.
+    clock.advance(const Duration(hours: 3));
+    expect((await service.standard())!.clock.errorUs, 350000);
+  });
+
+  test('오래 끊겨 있었으면 표준시 대신 기기 시계를 쓴다', () async {
+    final alone = ClockService(
+        backend: backend,
+        clock: clock,
+        wallUs: () => clock.us + offset + backend.deviceAheadUs);
+    await alone.standard();
+    backend.online = false;
+    clock.advance(const Duration(hours: 6));
+    expect(alone.bestGuess().offsetUs, offset);
+    clock.advance(const Duration(hours: 1));
+    expect(alone.bestGuess().offsetUs, offset + backend.deviceAheadUs);
+    expect(alone.stateOf(site).ownerFor(ClockBasis.auto), ClockOwner.device);
+  });
+
+  group('잠들면 멈추는 시계(웹)', () {
+    late NappingClock browser;
+    late _Backend web;
+    late ClockService napping;
+
+    /// 기기가 잠든 동안 흐른 시간. 벽시계만 압니다.
+    late int asleepUs;
+
+    setUp(() {
+      asleepUs = 0;
+      browser = NappingClock(1000000);
+      web = _Backend(browser, offset);
+      napping = ClockService(
+        backend: web,
+        clock: browser,
+        wallUs: () => browser.us + offset + asleepUs - 40000,
+      );
+    });
+
+    void sleep(Duration d) {
+      asleepUs += d.inMicroseconds;
+      // 깨어난 뒤에 재면 단조 시계와의 차이가 그만큼 벌어져 있습니다.
+      web.extraUs = asleepUs;
+    }
+
+    test('깨어나면 재어 둔 것을 버리고 다시 잰다', () async {
+      final state = napping.stateOf(site);
+      await state.sync();
+      napping.dropIfSlept();
+      expect(napping.nights, 0);
+      sleep(const Duration(minutes: 3));
+      napping.dropIfSlept();
+      expect(napping.nights, 1);
+      expect(state.result, isNull);
+      expect(state.clock.offsetUs, offset + asleepUs - 40000,
+          reason: '다시 잴 때까지는 기기 시계');
+      napping.dropIfSlept();
+      expect(napping.nights, 1);
+      await state.sync();
+      expect(state.clock.offsetUs, offset + asleepUs);
+    });
+
+    test('재는 사이에 잠들었으면 처음부터 다시 잰다', () async {
+      final state = napping.stateOf(site);
+      await napping.standard();
+      web.during = () {
+        web.during = null;
+        sleep(const Duration(seconds: 40));
+      };
+      await state.sync();
+      expect(web.siteCalls, 2);
+      expect(state.clock.offsetUs, offset + asleepUs);
+    });
+
+    test('폰의 시계가 고쳐진 것으로는 버리지 않는다', () async {
+      await napping.standard();
+      for (final fixed in const [120000, -900000, -3600000000]) {
+        asleepUs += fixed;
+        napping.dropIfSlept();
+        expect(napping.nights, 0, reason: '$fixed');
+      }
+    });
+  });
+
+  test('잠들어도 가는 시계에서는 벽시계가 바뀌어도 그대로 센다', () async {
+    var wallUs = offset;
+    final steady = ClockService(
+        backend: backend, clock: clock, wallUs: () => clock.us + wallUs);
+    await steady.standard();
+    wallUs += 3600000000;
+    steady.dropIfSlept();
+    expect(steady.standardNowUs(), clock.us + offset);
   });
 }

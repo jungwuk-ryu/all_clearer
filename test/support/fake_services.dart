@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' show Rect;
 
 import 'package:allclearer/app/core/cue/cue_engine.dart';
@@ -191,10 +192,16 @@ class FakeReminders extends Reminders {
 
 /// 서버도 표준시도 [epochUs]만큼 앞서 있는 가짜 세상.
 class FakeBackend implements SyncBackend {
-  FakeBackend(this.clock, this.offsetUs);
+  FakeBackend(this.clock, this._offsetUs);
 
   final MonotonicClock clock;
-  final int offsetUs;
+  final int _offsetUs;
+
+  /// 단조 시계가 멈춰 있던 만큼 더 벌어진 차이.
+  int extraUs = 0;
+
+  /// 표준시 − 단조 시계.
+  int get offsetUs => _offsetUs + extraUs;
 
   /// 서버 시계가 표준시와 어긋난 정도.
   int serverAheadUs = 1800;
@@ -202,6 +209,9 @@ class FakeBackend implements SyncBackend {
   int jitterUs = 3200;
   int siteCalls = 0;
   SyncFailure? failure;
+
+  /// 사이트를 재는 데 걸리는 시간. 마감이 먼저 오면 거기서 끝냅니다.
+  Duration takes = Duration.zero;
 
   /// 인터넷이 되는지. 끊기면 표준시도 구하지 못합니다.
   bool online = true;
@@ -227,6 +237,12 @@ class FakeBackend implements SyncBackend {
     void Function(SyncProgress progress)? onProgress,
   }) async {
     siteCalls++;
+    if (takes > Duration.zero) {
+      final end = plan.deadlineUs;
+      final room = end == null ? takes.inMicroseconds : end - clock.nowUs();
+      await Future<void>.delayed(Duration(
+          microseconds: math.max(0, math.min(room, takes.inMicroseconds))));
+    }
     if (!online) throw const SyncException(SyncFailure.offline);
     if (failure case final reason?) throw SyncException(reason);
     onProgress?.call(
@@ -260,6 +276,14 @@ class _Awake {
   bool on = false;
 }
 
+/// 기기가 잠들면 함께 멈추는 브라우저의 시계.
+class NappingClock extends ManualClock {
+  NappingClock(super.us);
+
+  @override
+  bool get survivesSleep => false;
+}
+
 /// 화면을 띄우는 데 필요한 모든 것을 갖춘 가짜 앱.
 class FakeWorld {
   FakeWorld._(this.clock, this.backend, this.services, this._awake);
@@ -286,11 +310,12 @@ class FakeWorld {
     PipOutput? pip,
     Settings settings = const Settings(onboarded: true),
     bool online = true,
+    ManualClock? clock,
   }) async {
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
     SharedPreferences.setMockInitialValues({});
-    final clock = ManualClock(5000000000);
+    clock ??= ManualClock(5000000000);
     final at = (now ?? kst(2027, 1, 5, 19, 42)).microsecondsSinceEpoch;
     final backend = FakeBackend(clock, at - clock.us)..online = online;
     final store = await AppStore.open();
@@ -298,7 +323,7 @@ class FakeWorld {
     final clocks = ClockService(
       backend: backend,
       clock: clock,
-      wallUs: () => clock.us + backend.offsetUs + backend.deviceAheadUs,
+      wallUs: () => clock!.us + backend.offsetUs + backend.deviceAheadUs,
     );
     await clocks.standard();
     final awake = _Awake();

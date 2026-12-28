@@ -47,14 +47,18 @@ class _HeroTicketState extends State<HeroTicket> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _warmUp());
+    _warmUpSoon();
   }
 
+  /// 앱에 돌아오거나 티켓이 바뀌면 첫 화면이 다시 그려지면서 불립니다.
   @override
   void didUpdateWidget(HeroTicket oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.ticket.source != widget.ticket.source) _warmUp();
+    _warmUpSoon();
   }
+
+  void _warmUpSoon() =>
+      WidgetsBinding.instance.addPostFrameCallback((_) => _warmUp());
 
   /// 하루 안에 열리는 티켓이면 들어가기 전에 미리 맞춰 둡니다. 멀리 남은 티켓 때문에
   /// 예매처 서버에 요청을 보내지는 않습니다.
@@ -79,7 +83,7 @@ class _HeroTicketState extends State<HeroTicket> {
       child: AppColorsScope(
         colors: colors,
         child: TicketStage(
-          clock: () => _state.clock,
+          clock: () => _state.clockFor(ticket.basis),
           openUs: (now) => ticket.opening.currentUs(now) ?? now,
           header: Row(
             children: [
@@ -138,7 +142,7 @@ class _HeroTicketState extends State<HeroTicket> {
   }
 
   Widget _pill(AppColors colors) {
-    final result = _state.effective;
+    final result = _state.resultFor(widget.ticket.basis);
     // 이미 맞춘 시계를 뒤에서 다시 재는 동안에는 지금의 오차를 그대로 보여줍니다.
     if (_state.isMeasuring && result == null) {
       return Pill('맞추는 중',

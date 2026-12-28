@@ -90,6 +90,7 @@ void main() {
         'offset': e.clockOffsetUs,
         'error': e.errorUs,
         'maxError': e.maxErrorUs,
+        'bracket': e.bracketUs,
         'agreement': e.agreement,
         'samples': e.samples,
         'next': next,

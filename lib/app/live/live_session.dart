@@ -6,6 +6,7 @@ import '../core/cue/cue_plan.dart';
 import '../core/time/boundary_sampler.dart';
 import '../core/time/clock_fix.dart';
 import '../core/time/clock_service.dart';
+import '../core/time/sync_types.dart';
 import '../core/timing/countdown.dart';
 import '../core/timing/golden_timing.dart';
 import '../data/ticket.dart';
@@ -47,6 +48,12 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
   ClockState _state;
   ClockState get state => _state;
 
+  /// 이 티켓에 고정한 기준까지 반영한 측정 결과.
+  SyncResult? get result => state.resultFor(_ticket.basis);
+
+  /// 지금 누구의 시계로 세고 있는지.
+  ClockOwner get owner => state.ownerFor(_ticket.basis);
+
   /// 오픈을 미리 겪어 보는 연습. 13초 뒤에 열리는 것으로 칩니다.
   final bool rehearsal;
 
@@ -66,7 +73,14 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
   GoldenTiming get golden => _golden;
 
   /// 마지막 12초에는 시계를 바꾸지 않습니다. 박자가 흔들리면 더 손해입니다.
+  ///
+  /// 다만 어림으로 세던 중에 제대로 잰 시계를 처음 얻으면 그때는 바꿉니다. 몇 초씩
+  /// 틀린 폰의 시계로 끝까지 고른 박자를 타 봐야 소용이 없습니다.
   ClockFix? _frozen;
+  int _frozenInsight = 0;
+
+  /// 마지막으로 살폈을 때까지 기기가 잠들었던 횟수.
+  int _nights = 0;
 
   Timer? _timer;
   Timer? _alarm;
@@ -81,12 +95,25 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
   /// 겹치지 않습니다.
   static const _countUs = 12500000;
   static const _hourUs = 3600000000;
+
+  /// 다시 재는 일은 신호가 울리기 시작하기 전에 끝냅니다.
+  static const _settleUs = 14000000;
+
+  /// 이 서버를 아직 한 번도 재지 못했다면 조금 더 늦게까지 기다립니다.
+  static const _lastCallUs = 6000000;
   static const _openForUs = 2600000;
 
   /// 오픈 몇 초 전에 시계를 다시 맞출지.
   static const _resyncMarks = [600, 300, 120, 45];
 
-  ClockFix get clock => _frozen ?? state.clock;
+  ClockFix get clock => _frozen ?? state.clockFor(_ticket.basis);
+
+  /// 시계를 얼마나 아는지. 기기 시계뿐이면 0, 표준시로 어림하면 1, 서버까지 쟀으면 2.
+  int get _insight {
+    final result = state.result;
+    if (result != null && result.verdict != ClockVerdict.deviceOnly) return 2;
+    return owner == ClockOwner.device ? 0 : 1;
+  }
 
   int get openAtUs => clock.monotonicAt(_openUs);
 
@@ -127,6 +154,7 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
   void start() {
     if (_started) return;
     _started = true;
+    _nights = services.clocks.nights;
     _aim();
     state.addListener(_changed);
     services.store.addListener(_settingsChanged);
@@ -137,9 +165,7 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
     _apply();
     // 화면을 짓는 도중에 불리므로, 다른 화면까지 알리는 일은 다 지은 뒤에 합니다.
     scheduleMicrotask(() {
-      if (_disposed) return;
-      if (state.basis != _ticket.basis) state.basis = _ticket.basis;
-      if (rehearsal) return;
+      if (_disposed || rehearsal) return;
       _syncIfUseful();
       if (!embedded) services.telemetry.liveStarted(_ticket.source);
     });
@@ -160,8 +186,11 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
     final left = beatLeftUs(services.clock.nowUs());
     if (!_deliberate && left > 24 * _hourUs) return;
     // 마지막 순간에는 새로 재지 않습니다.
-    if (left > 0 && left < 14000000) return;
-    unawaited(state.sync());
+    final until = _insight < 2 ? _lastCallUs : _settleUs;
+    if (left > 0 && left < until + 3000000) return;
+    unawaited(state.sync(
+      plan: SamplingPlan(deadlineUs: left > 0 ? beatAtUs - until : null),
+    ));
   }
 
   void _keepAwake() {
@@ -183,7 +212,8 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
 
   /// 다음에 열리는 순간을 겨눕니다.
   void _aim() {
-    final now = state.nowUs();
+    _resynced.clear();
+    final now = clockUs(services.clock.nowUs());
     if (rehearsal) {
       _openUs = now + 13000000;
       return;
@@ -196,7 +226,13 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
   }
 
   void _changed() {
-    if (_frozen == null) _apply();
+    if (_frozen == null) {
+      // 틀린 시계로 골라 둔 차례는, 시계가 바로잡히고 나면 다음 차례가 아닐 수
+      // 있습니다.
+      final shifted = (clock.offsetUs - _armedOffsetUs).abs() > 100000;
+      if (shifted && !rehearsal && leftUs(services.clock.nowUs()) > 0) _aim();
+      _apply();
+    }
     notifyListeners();
   }
 
@@ -226,15 +262,13 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
     if (elsewhere) {
       _state.removeListener(_changed);
       _state = services.clocks.stateOf(next.source)..addListener(_changed);
-      unawaited(_state.sync());
     }
-    if (state.basis != next.basis) state.basis = next.basis;
     if (moved || elsewhere) _retarget();
+    if (elsewhere) _syncIfUseful();
   }
 
   void _retarget() {
     _frozen = null;
-    _resynced.clear();
     _aim();
   }
 
@@ -287,16 +321,27 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
   static const _tickEvery = Duration(milliseconds: 200);
 
   void _tick() {
+    services.clocks.dropIfSlept();
+    if (services.clocks.nights != _nights) {
+      _nights = services.clocks.nights;
+      _frozen = null;
+      _syncIfUseful();
+    }
+    if (_frozen != null && _insight > _frozenInsight) {
+      _frozen = null;
+      _changed();
+    }
+    // 기기 시계로 세는 동안에는 그 시계가 언제든 고쳐질 수 있고, 표준시는 다른 곳에서
+    // 구해집니다. 이 서버를 잰 결과만 알려 오므로, 나머지는 직접 살펴야 합니다.
+    if ((clock.offsetUs - _armedOffsetUs).abs() > 3000) _changed();
     final now = services.clock.nowUs();
     final left = beatLeftUs(now);
     _wakeAtBoundary(left);
     if (_frozen == null && left < _freezeUs && left > 0) {
-      _frozen = state.clock;
+      _frozenInsight = _insight;
+      _frozen = clock;
       _apply();
     }
-    // 기기 시계로 세는 동안에는 그 시계가 언제든 고쳐질 수 있습니다. 재어 둔 시계는
-    // 바뀔 때마다 알려 주지만, 기기 시계는 직접 살펴야 합니다.
-    if ((clock.offsetUs - _armedOffsetUs).abs() > 3000) _apply();
     final repeats = _ticket.opening.repeats && !rehearsal;
     if (repeats && left < -_ticket.opening.graceUs) {
       _retarget();
@@ -304,7 +349,7 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
       notifyListeners();
       return;
     }
-    if (!rehearsal) _resync(left ~/ 1000000);
+    if (!rehearsal) _resync(left);
     _keepAwake();
     final current = phaseAt(now);
     if (current != _lastPhase) {
@@ -318,29 +363,36 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
 
   LivePhase? _lastPhase;
 
-  void _resync(int leftSeconds) {
-    for (final mark in _resyncMarks) {
-      if (leftSeconds > mark || leftSeconds <= mark - 20) continue;
-      if (!_resynced.add(mark)) return;
-      final age = state.result?.clock.ageAt(services.clock.nowUs());
-      if (age != null && age < const Duration(seconds: 70)) return;
-      // 신호가 울리기 시작하기 전에 반드시 끝냅니다.
-      unawaited(state.sync(
-        force: true,
-        plan: SamplingPlan.refresh(deadlineUs: beatAtUs - 14000000),
-      ));
-      return;
+  void _resync(int leftUs) {
+    if (leftUs < _settleUs + 4000000) return;
+    // 뒤로 간 웹 페이지에서는 똑딱임이 1분에 한 번으로 줄기도 합니다. 때를 조금
+    // 지나쳤어도 다시 잽니다.
+    final mark =
+        _resyncMarks.where((m) => leftUs <= m * 1000000).lastOrNull;
+    if (mark == null || !_resynced.add(mark) || state.isMeasuring) return;
+    if (state.result case final last?) {
+      final now = services.clock.nowUs();
+      // 방금 잰 것이면 그대로 씁니다. 방금 실패한 서버를 바로 또 부르지도 않습니다.
+      final (since, enough) = last.failure == null
+          ? (last.measuredAtUs, 70000000)
+          : (state.triedAtUs!, 5000000);
+      if (now - since < enough) return;
     }
+    unawaited(state.sync(
+      force: true,
+      plan: SamplingPlan.refresh(deadlineUs: beatAtUs - _settleUs),
+    ));
   }
 
   /// 사용자가 직접 다시 맞춥니다.
   Future<void> resync() async {
-    if (beatLeftUs(services.clock.nowUs()) < 20000000 &&
-        phase != LivePhase.after) {
-      return;
-    }
+    final left = beatLeftUs(services.clock.nowUs());
+    if (left < 20000000 && phase != LivePhase.after) return;
     await services.clocks.standard(force: true);
-    await state.sync(force: true);
+    await state.sync(
+      force: true,
+      plan: SamplingPlan(deadlineUs: left > 0 ? beatAtUs - _settleUs : null),
+    );
   }
 
   PipScene get scene => PipScene(

@@ -78,7 +78,7 @@ class AppServices {
   GoldenTiming goldenFor(Ticket ticket) {
     final settings = store.settings;
     if (!settings.golden) return GoldenTiming.plain(nudgeUs: ticket.nudgeUs);
-    final result = clocks.stateOf(ticket.source).effective;
+    final result = clocks.stateOf(ticket.source).resultFor(ticket.basis);
     return GoldenTiming.compute(
       style: ticket.style,
       oneWayUs: result?.oneWayUs ?? 15000,

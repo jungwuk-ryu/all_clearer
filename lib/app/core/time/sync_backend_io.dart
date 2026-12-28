@@ -19,11 +19,19 @@ SyncBackend createSyncBackend() => IoSyncBackend();
 /// 화면을 그리는 일과 섞이지 않도록 별도의 isolate에서 측정합니다. 같은 isolate라면
 /// 프레임 하나가 밀릴 때마다 받은 시각이 최대 16ms씩 늦게 기록됩니다.
 class IoSyncBackend implements SyncBackend {
-  IoSyncBackend({this.clientFactory, this.useIsolate = true});
+  IoSyncBackend({
+    this.clientFactory,
+    bool useIsolate = true,
+    MonotonicClock? clock,
+  })  : _clock = clock ?? MonotonicClock.instance,
+        // isolate마다 따로 가는 시계라면 거기서 잰 시각을 여기서 쓸 수 없습니다.
+        _useIsolate =
+            useIsolate && (clock ?? MonotonicClock.instance).isNative;
 
   /// 테스트에서 프록시나 인증서를 바꿔 끼우기 위한 자리.
   final HttpClient Function()? clientFactory;
-  final bool useIsolate;
+  final MonotonicClock _clock;
+  final bool _useIsolate;
 
   @override
   Future<SiteMeasurement> measureSite(
@@ -31,8 +39,9 @@ class IoSyncBackend implements SyncBackend {
     SamplingPlan plan = const SamplingPlan(),
     void Function(SyncProgress progress)? onProgress,
   }) async {
-    if (!useIsolate) {
-      return measureSiteDirectly(site, plan, onProgress, clientFactory);
+    if (!_useIsolate) {
+      return measureSiteDirectly(site, plan, onProgress, clientFactory,
+          clock: _clock);
     }
     final port = ReceivePort();
     final done = Completer<SiteMeasurement>();
@@ -75,9 +84,10 @@ class IoSyncBackend implements SyncBackend {
   @override
   Future<StandardMeasurement?> measureStandard() async {
     final factory = clientFactory;
-    if (!useIsolate) return measureStandardDirectly(factory);
+    if (!_useIsolate) return measureStandardDirectly(factory, clock: _clock);
     return Isolate.run(
-      () => measureStandardDirectly(factory),
+      () =>
+          measureStandardDirectly(factory, clock: MonotonicClock.instance),
       debugName: 'clock-standard',
     );
   }
@@ -99,6 +109,7 @@ Future<void> _siteIsolate(_SiteJob job) async {
       job.plan,
       job.reply.send,
       job.clientFactory,
+      clock: MonotonicClock.instance,
     );
     job.reply.send(result);
   } on SyncException catch (e) {
@@ -110,16 +121,16 @@ Future<void> _siteIsolate(_SiteJob job) async {
 
 /// 사이트를 측정합니다.
 ///
-/// 먼저 연결 하나로 재고, 표준시와 맞으면 거기서 끝냅니다. 어긋나 보일 때만 연결을
-/// 새로 맺어 두 번 더 재서, 서버 한 대의 문제인지 사이트 전체의 시계가 그런지
-/// 확인합니다.
+/// 먼저 연결 하나로 재고, 표준시나 먼저 재어 둔 시계와 맞으면 거기서 끝냅니다. 어긋나
+/// 보일 때만 연결을 새로 맺어 두 번 더 재서, 서버 한 대의 문제인지 사이트 전체의
+/// 시계가 그런지 확인합니다.
 Future<SiteMeasurement> measureSiteDirectly(
   SiteSource site,
   SamplingPlan plan,
   void Function(SyncProgress progress)? onProgress,
-  HttpClient Function()? clientFactory,
-) async {
-  final clock = MonotonicClock.instance;
+  HttpClient Function()? clientFactory, {
+  required MonotonicClock clock,
+}) async {
   // 순수 네트워크 왕복은 HTTP 측정과 겹치지 않도록 먼저 잽니다.
   final networkRtt = await measureTcpRtt(
     site.host,
@@ -168,6 +179,7 @@ Future<SiteMeasurement> measureSiteDirectly(
         offsetUs: estimate.clockOffsetUs,
         errorUs: estimate.errorUs,
         maxErrorUs: estimate.maxErrorUs,
+        bracketUs: estimate.bracketUs,
         requests: estimate.samples,
       ));
       return estimate;
@@ -195,12 +207,15 @@ Future<SiteMeasurement> measureSiteDirectly(
 
   final standard = plan.guesses.isEmpty ? null : plan.guesses.first;
   if (standard != null) {
-    final truth = ClockFix(
-      offsetUs: standard.offsetUs,
-      errorUs: standard.errorUs,
-      measuredAtUs: clock.nowUs(),
-    );
-    if (!matchesStandard(readings.first, truth)) {
+    // 표준시와 맞거나, 먼저 확인해 둔 어긋남 그대로인지.
+    final expected = plan.guesses.any((guess) => matchesStandard(
+        readings.first,
+        ClockFix(
+          offsetUs: guess.offsetUs,
+          errorUs: guess.errorUs,
+          measuredAtUs: clock.nowUs(),
+        )));
+    if (!expected) {
       for (var i = 0; i < 2; i++) {
         final deadline = plan.deadlineUs;
         if (deadline != null && clock.nowUs() > deadline) break;
@@ -253,9 +268,9 @@ const standardServers = [
 const _httpsStandard = SiteSource('www.google.com', path: '/generate_204');
 
 Future<StandardMeasurement?> measureStandardDirectly(
-  HttpClient Function()? clientFactory,
-) async {
-  final clock = MonotonicClock.instance;
+  HttpClient Function()? clientFactory, {
+  required MonotonicClock clock,
+}) async {
   final answers = await Future.wait([
     for (final host in standardServers) querySntp(host, clock: clock),
   ]);
@@ -271,6 +286,7 @@ Future<StandardMeasurement?> measureStandardDirectly(
       const SamplingPlan.refresh(),
       null,
       clientFactory,
+      clock: clock,
     );
     final reading = site.readings.first;
     return StandardMeasurement(
