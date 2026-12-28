@@ -60,8 +60,10 @@ class _SyncSheetState extends State<SyncSheet> {
   }
 
   void _resync() {
-    _live.clear();
     final session = widget.session;
+    // 시트를 열어 둔 사이 오픈이 코앞으로 다가왔으면 버튼이 그렇다고 말합니다.
+    if (session != null && !session.canResync) return setState(() {});
+    _live.clear();
     unawaited(session != null
         ? session.resync()
         : state.sync(force: true));
@@ -85,13 +87,14 @@ class _SyncSheetState extends State<SyncSheet> {
           final error = state.isMeasuring && state.progress != null
               ? state.progress!.errorUs
               : result?.clock.errorAt(now);
+          final (label, onTap) = state.isMeasuring
+              ? ('맞추는 중…', null)
+              : session?.canResync ?? true
+                  ? ('다시 맞추기', _resync)
+                  : ('곧 열려요. 이대로 셀게요', null);
           return SheetScaffold(
             title: '시계 확인',
-            footer: AppButton(
-              state.isMeasuring ? '맞추는 중…' : '다시 맞추기',
-              icon: AppIcons.refresh,
-              onTap: state.isMeasuring ? null : _resync,
-            ),
+            footer: AppButton(label, icon: AppIcons.refresh, onTap: onTap),
             children: [
               // 재기 시작할 때부터 자리를 잡아 두어 시트의 높이가 튀지 않게 합니다.
               if (steps.length > 1 ||

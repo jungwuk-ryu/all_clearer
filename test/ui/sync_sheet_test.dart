@@ -7,10 +7,14 @@ import '../support/stage.dart';
 
 /// 어느 시계로 세고 있는지, 왜 그런지 말해 주는 시트.
 void main() {
-  Future<Stage> open(WidgetTester tester, {required int aheadUs}) async {
+  Future<Stage> open(
+    WidgetTester tester, {
+    required int aheadUs,
+    int inUs = 900000000,
+  }) async {
     final stage = await Stage.open(tester, Device.current, setUp: (w) {
       w.backend.serverAheadUs = aheadUs;
-      w.store.saveTicket(concertTicket(w.nowUs + 900000000));
+      w.store.saveTicket(concertTicket(w.nowUs + inUs));
     });
     await stage.openFirstTicket();
     await tester.tap(await stage.reveal(find.byType(SyncGauge)));
@@ -54,6 +58,29 @@ void main() {
     expect(findWords('이번에는 서버가 대답하지 않아, 앞서 잰 값을 그대로 쓰고 있어요.'),
         findsOneWidget);
     expect(world.pip.scene!.openAtUs, before);
+    await stage.close();
+  });
+
+  testWidgets('오픈이 코앞이면 버튼이 이대로 센다고 말한다', (tester) async {
+    final stage = await open(tester, aheadUs: 0, inUs: 30000000);
+    final world = stage.world;
+    int left() => world.pip.scene!.beatAtUs - world.clock.nowUs();
+    while (left() > 16000000) {
+      await stage.run(const Duration(milliseconds: 500));
+    }
+    final calls = world.backend.siteCalls;
+    await stage.tapText('다시 맞추기');
+    expect(find.text('곧 열려요. 이대로 셀게요'), findsOneWidget);
+    expect(find.text('다시 맞추기'), findsNothing);
+    expect(world.backend.siteCalls, calls);
+    await stage.shoot('32-sync-too-late');
+
+    while (left() > -4000000) {
+      await stage.run(const Duration(milliseconds: 500));
+    }
+    await stage.tapText('다시 맞추기');
+    await stage.run(const Duration(seconds: 1));
+    expect(world.backend.siteCalls, calls + 1);
     await stage.close();
   });
 }

@@ -417,10 +417,14 @@ class LiveSession extends ChangeNotifier implements Countdown, Performer {
     unawaited(state.sync(force: true, plan: const SamplingPlan.refresh()));
   }
 
+  /// 지금 다시 맞춰도 되는지. 오픈이 코앞이면 다 재기도 전에 열립니다.
+  bool get canResync =>
+      phase == LivePhase.after ||
+      beatLeftUs(services.clock.nowUs()) >= _untilUs + _worthUs;
+
   /// 사용자가 직접 다시 맞춥니다.
   Future<void> resync() async {
-    final left = beatLeftUs(services.clock.nowUs());
-    if (left < _untilUs + _worthUs && phase != LivePhase.after) return;
+    if (!canResync) return;
     await services.clocks.standard(force: true);
     await state.sync(force: true);
   }
