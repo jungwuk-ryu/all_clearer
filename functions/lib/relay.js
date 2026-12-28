@@ -13,7 +13,7 @@ const { DateProber, tcpRtt } = require("./prober");
  * 이 함수의 시계에 자신을 맞춥니다.
  *
  * - `?ping=1&v=2` → `{receivedAt, sentAt}` 이 함수의 시각(ms)
- * - `?url=…&v=2` → `{readings: [{offsetMs, errorMs, maxErrorMs, samples}], agreement, steps}`
+ * - `?url=…&v=2` → `{readings: [{offsetMs, errorMs, maxErrorMs, bracketMs, samples}], agreement, steps}`
  *   재는 동안 `{requests, errorMs, rttMs}`를 한 줄씩 먼저 보냅니다.
  * - `?url=…` → `{serverTime}` 1.x 웹 앱이 쓰던 형식
  *
@@ -82,9 +82,7 @@ class Relay {
       known.watchers.push(onProgress);
       return known.result;
     }
-    if (this.running >= this.maxRunning) throw new RelayError("busy");
-
-    this.running++;
+    this.begin();
     const entry = { until: Infinity, result: null, watchers: [onProgress] };
     const settle = (kept) => {
       this.running--;
@@ -102,6 +100,12 @@ class Relay {
     return entry.result;
   }
 
+  /** 한꺼번에 재는 수를 묶어 둡니다. 끝나면 `running`을 되돌려야 합니다. */
+  begin() {
+    if (this.running >= this.maxRunning) throw new RelayError("busy");
+    this.running++;
+  }
+
   async measure(target, onProgress) {
     const address = await this.resolve(target.host);
     const site = {
@@ -112,13 +116,19 @@ class Relay {
     return measure(site, onProgress);
   }
 
+  /** 읽은 시각은 금방 낡으므로 나눠 쓰지 않습니다. */
   async readOnce(target) {
-    const address = await this.resolve(target.host);
-    const prober = new DateProber(target, address, "/", this.clock);
+    this.begin();
     try {
-      return { serverTime: (await prober.send(0)).text };
+      const address = await this.resolve(target.host);
+      const prober = new DateProber(target, address, "/", this.clock);
+      try {
+        return { serverTime: (await prober.send(0)).text };
+      } finally {
+        prober.close();
+      }
     } finally {
-      prober.close();
+      this.running--;
     }
   }
 }

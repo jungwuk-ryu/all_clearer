@@ -110,6 +110,26 @@ test("한꺼번에 너무 많은 곳을 재지 않는다", async () => {
   assert.deepEqual(relay.measured, ["a.example.com", "b.example.com", "c.example.com"]);
 });
 
+test("1.x 형식으로 물어도 한꺼번에 재는 수에 함께 친다", async () => {
+  const looking = [];
+  const relay = new Relay({
+    maxRunning: 2,
+    log: { error() {} },
+    resolve: () => new Promise((_, reject) => looking.push(reject)),
+  });
+  const old = { url: "https://ticket.example.com/" };
+  const asked = [relay.answer(old), relay.answer(old)];
+  assert.equal((await relay.answer(old)).status, 503);
+  assert.equal((await relay.answer(ask)).status, 503);
+  assert.equal(looking.length, 2);
+
+  for (const reject of looking) reject(new RelayError("offline"));
+  await Promise.all(asked);
+  assert.equal(relay.running, 0);
+  relay.answer(old);
+  assert.equal(looking.length, 3);
+});
+
 test("내부 주소와 뜻밖의 오류는 자세히 알려 주지 않는다", async () => {
   const { relay, waiting } = fake();
   assert.equal((await relay.answer({ v: "2" })).status, 400);
