@@ -48,13 +48,18 @@ class _ShellState extends State<Shell> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _services.reminders.opened.addListener(_fromReminder);
+      _services.inbox.text.addListener(_fromInbox);
+      _services.pip.active.addListener(_fromInbox);
       _fromReminder();
+      _fromInbox();
     });
   }
 
   @override
   void dispose() {
     _services.reminders.opened.removeListener(_fromReminder);
+    _services.inbox.text.removeListener(_fromInbox);
+    _services.pip.active.removeListener(_fromInbox);
     super.dispose();
   }
 
@@ -69,14 +74,26 @@ class _ShellState extends State<Shell> {
     unawaited(LiveScreen.open(context, ticket));
   }
 
+  /// 다른 앱에서 보내온 글로 티켓을 만듭니다. 보던 화면 위에 얹으므로, 카운트다운
+  /// 중이었다면 저장한 뒤 그리로 돌아갑니다.
+  void _fromInbox() {
+    final AppServices(:inbox, :pip) = _services;
+    final text = inbox.text.value;
+    if (text == null || !mounted) return;
+    // 작은 창으로 떠 있었다면 다 펼쳐진 다음에 엽니다.
+    if (pip.showsApp && pip.active.value) return;
+    inbox.text.value = null;
+    unawaited(_create(notice: text));
+  }
+
   void _select(_Tab tab) {
     if (tab == _tab) return;
     HapticFeedback.selectionClick();
     setState(() => _tab = tab);
   }
 
-  Future<void> _create() async {
-    final saved = await TicketEditor.open(context);
+  Future<void> _create({String? notice}) async {
+    final saved = await TicketEditor.open(context, notice: notice);
     if (saved != null && mounted) setState(() => _tab = _Tab.tickets);
   }
 

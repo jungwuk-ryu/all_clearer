@@ -26,15 +26,16 @@ class AdService {
   /// 이보다 늦게 도착한 광고는 버립니다. 그때쯤이면 이미 무언가를 하는 중입니다.
   static const tooLate = Duration(seconds: 5);
 
-  /// 광고를 띄워도 되는지.
+  /// 광고를 띄워도 되는지. [fromElsewhere]는 알림을 눌렀거나 다른 앱에서 글을 보내
+  /// 들어왔다는 뜻입니다.
   static bool canShow({
     required List<Ticket> tickets,
     required int nowUs,
     required bool firstLaunch,
-    required bool fromReminder,
+    required bool fromElsewhere,
     required bool busy,
   }) {
-    if (firstLaunch || fromReminder || busy) return false;
+    if (firstLaunch || fromElsewhere || busy) return false;
     for (final ticket in tickets) {
       // 매시나 매분 열리는 시계까지 치면 광고를 띄울 틈이 없습니다.
       if (!ticket.opening.remindable) continue;

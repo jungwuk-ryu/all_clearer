@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">올클러</string>
+    <!-- 다른 앱에서 글을 길게 눌러 고르면 복사 옆에 나오는 이름 -->
+    <string name="make_ticket">올클러 티켓 만들기</string>
 </resources>

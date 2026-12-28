@@ -146,14 +146,14 @@ void main() {
     bool allowed(
       List<Ticket> tickets, {
       bool first = false,
-      bool reminder = false,
+      bool elsewhere = false,
       bool busy = false,
     }) =>
         AdService.canShow(
           tickets: tickets,
           nowUs: now.epochUs,
           firstLaunch: first,
-          fromReminder: reminder,
+          fromElsewhere: elsewhere,
           busy: busy,
         );
 
@@ -164,10 +164,10 @@ void main() {
       expect(allowed([_ticket('a', kst(2027, 1, 5, 19, 10))]), isTrue);
     });
 
-    test('첫 실행, 알림으로 들어왔을 때, 카운트다운 중에는 띄우지 않는다', () {
+    test('첫 실행, 알림이나 공유로 들어왔을 때, 카운트다운 중에는 띄우지 않는다', () {
       expect(allowed(const []), isTrue);
       expect(allowed(const [], first: true), isFalse);
-      expect(allowed(const [], reminder: true), isFalse);
+      expect(allowed(const [], elsewhere: true), isFalse);
       expect(allowed(const [], busy: true), isFalse);
     });
 

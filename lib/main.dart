@@ -12,8 +12,12 @@ Future<void> main() async {
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
 
   final (services, _) = await (AppServices.create(), AppShaders.load()).wait;
-  // 첫 화면부터 작은 창과 나란히 열기를 보여줄지 알아야 합니다.
-  await (services.pip.prepare(), services.pages.prepare()).wait;
+  // 첫 화면부터 작은 창과 나란히 열기를 보여줄지, 누가 글을 보냈는지 알아야 합니다.
+  await (
+    services.pip.prepare(),
+    services.pages.prepare(),
+    services.inbox.prepare(),
+  ).wait;
   runApp(AllClearApp(services: services));
 }
 

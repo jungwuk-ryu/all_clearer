@@ -39,6 +39,7 @@ class TicketEditor extends StatefulWidget {
     this.ticket,
     this.draft,
     this.source,
+    this.notice,
     this.pasteNow = false,
   });
 
@@ -51,6 +52,9 @@ class TicketEditor extends StatefulWidget {
   final Ticket? draft;
   final TimeSource? source;
 
+  /// 다른 앱에서 보내온 글.
+  final String? notice;
+
   /// 열리자마자 클립보드를 읽습니다.
   final bool pasteNow;
 
@@ -59,6 +63,7 @@ class TicketEditor extends StatefulWidget {
     Ticket? ticket,
     Ticket? draft,
     TimeSource? source,
+    String? notice,
     bool pasteNow = false,
   }) async {
     final services = AppScope.of(context);
@@ -71,6 +76,7 @@ class TicketEditor extends StatefulWidget {
         ticket: ticket,
         draft: draft,
         source: source,
+        notice: notice,
         pasteNow: pasteNow,
       ),
     );
@@ -146,6 +152,12 @@ class _TicketEditorState extends State<TicketEditor> {
       }
     }
     if (widget.pasteNow) _paste();
+    if (widget.notice case final text?) {
+      _notice.text = text;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _apply(text);
+      });
+    }
   }
 
   @override
@@ -468,7 +480,9 @@ class _TicketEditorState extends State<TicketEditor> {
           Text('예매 공지가 있나요?',
               style: AppText.bodyStrong.copyWith(color: colors.text)),
           const SizedBox(height: 2),
-          Prose('글을 통째로 복사해 붙여넣으면 제목, 예매처, 시각을 알아서 채워요.',
+          Prose(
+              '글을 통째로 복사해 붙여넣으면 제목, 예매처, 시각을 알아서 채워요.'
+              '${widget.services.inbox.isSupported ? ' 브라우저에서 글을 골라 올클러로 공유해도 돼요.' : ''}',
               style: AppText.caption.copyWith(color: colors.textDim)),
           const SizedBox(height: 12),
           if (_typing) ...[

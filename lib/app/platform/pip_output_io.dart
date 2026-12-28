@@ -23,9 +23,7 @@ class NativePip implements PipOutput {
 
   @override
   Future<void> prepare() async {
-    NativeChannel.listen((method, data) async {
-      if (method == 'pip.active') _active.value = data == true;
-    });
+    NativeChannel.listen('pip.active', (on) => _active.value = on == true);
     _supported = await NativeChannel.call<bool>('pip.isSupported') ?? false;
   }
 

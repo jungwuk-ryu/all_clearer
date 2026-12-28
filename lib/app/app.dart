@@ -67,17 +67,19 @@ class _AllClearAppState extends State<AllClearApp> {
   Future<void> _boot() async {
     final store = _services.store;
     final firstLaunch = !store.settings.onboarded;
+    final sentText = _services.inbox.text.value != null;
     _measureStandard();
     unawaited(_services.telemetry.start());
     await _services.reminders.start();
     _services.reminders.sync(store.tickets);
-    // 알림을 눌러 들어온 사람은 지금 급합니다.
-    final fromReminder = _services.reminders.launchedFromReminder;
+    // 알림을 눌렀거나 다른 앱에서 글을 보내 들어온 사람은 하려던 일이 있습니다.
+    final fromElsewhere =
+        sentText || _services.reminders.launchedFromReminder;
     bool adAllowed() => AdService.canShow(
           tickets: store.tickets,
           nowUs: _services.nowUs(),
           firstLaunch: firstLaunch,
-          fromReminder: fromReminder,
+          fromElsewhere: fromElsewhere,
           busy: _services.spotlight.isBusy,
         );
     if (adAllowed()) {

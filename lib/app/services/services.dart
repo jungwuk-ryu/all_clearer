@@ -12,6 +12,7 @@ import '../core/timing/event_clock.dart';
 import '../data/store.dart';
 import '../data/ticket.dart';
 import '../platform/haptic_output.dart';
+import '../platform/inbox.dart';
 import '../platform/page_opener.dart';
 import '../platform/pip_output.dart';
 import '../platform/soloud_sound.dart';
@@ -29,6 +30,7 @@ class AppServices {
     required this.cues,
     required this.pip,
     required this.pages,
+    required this.inbox,
     required this.reminders,
     required this.telemetry,
     required this.ads,
@@ -46,6 +48,7 @@ class AppServices {
         ),
         pip: createPipOutput(),
         pages: PageOpener(),
+        inbox: Inbox(),
         reminders: Reminders(),
         telemetry: Telemetry(),
         ads: AdService(),
@@ -56,6 +59,7 @@ class AppServices {
   final CueEngine cues;
   final PipOutput pip;
   final PageOpener pages;
+  final Inbox inbox;
   final Reminders reminders;
   final Telemetry telemetry;
   final AdService ads;

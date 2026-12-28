@@ -27,8 +27,13 @@ abstract final class NativeChannel {
     }
   }
 
-  static void listen(Future<void> Function(String method, Object? data) on) {
+  static final _listeners = <String, void Function(Object? data)>{};
+
+  /// 네이티브 쪽에서 [method]를 부르면 알려줍니다.
+  static void listen(String method, void Function(Object? data) on) {
     if (!isAvailable) return;
-    _channel.setMethodCallHandler((call) => on(call.method, call.arguments));
+    _listeners[method] = on;
+    _channel.setMethodCallHandler(
+        (call) async => _listeners[call.method]?.call(call.arguments));
   }
 }

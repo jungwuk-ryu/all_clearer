@@ -1,5 +1,6 @@
 package com.jungwuk.allclearer
 
+import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Rect
 import android.os.Build
@@ -15,8 +16,11 @@ class MainActivity : FlutterActivity() {
     private var speech: Speech? = null
     private val pip = PipController(this)
     private val pages = PageOpener(this, pip)
+    private val inbox = Inbox()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // 되살아난 화면은 예전에 받은 글을 다시 열지 않습니다.
+        if (savedInstanceState == null) inbox.receive(intent)
         super.onCreate(savedInstanceState)
         // 안드로이드 15부터는 카메라 구멍 옆까지 저절로 그립니다. 그 전의 기기에서도
         // 맞춰 주지 않으면 가로로 눕혔을 때 한쪽이 검게 빕니다.
@@ -27,6 +31,11 @@ class MainActivity : FlutterActivity() {
                         WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
                 }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (inbox.receive(intent)) channel?.invokeMethod("inbox.arrived", null)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -80,6 +89,7 @@ class MainActivity : FlutterActivity() {
                         // 안드로이드의 PiP는 앱 화면을 그대로 줄여 보여주므로 따로
                         // 그릴 것이 없습니다.
                         "pip.update", "pip.exit" -> result.success(null)
+                        "inbox.take" -> result.success(inbox.take())
                         "page.canSplit" -> result.success(pages.canSplit)
                         "page.open" ->
                             result.success(

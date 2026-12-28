@@ -14,6 +14,7 @@ import 'package:allclearer/app/core/time/time_source.dart';
 import 'package:allclearer/app/core/timing/kst.dart';
 import 'package:allclearer/app/data/settings.dart';
 import 'package:allclearer/app/data/store.dart';
+import 'package:allclearer/app/platform/inbox.dart';
 import 'package:allclearer/app/platform/page_opener.dart';
 import 'package:allclearer/app/platform/pip_output.dart';
 import 'package:allclearer/app/services/ad_service.dart';
@@ -360,6 +361,7 @@ class FakeWorld {
         ),
         pip: pip ?? FakePip(),
         pages: FakePages(),
+        inbox: Inbox(),
         reminders: FakeReminders(),
         telemetry: FakeTelemetry(),
         ads: FakeAds(),
