@@ -126,7 +126,7 @@ void main() {
 
     testWidgets('고른 오픈을 파는 곳으로 예매처도 바뀐다', (tester) async {
       final stage = await paste(tester, twoShops);
-      await stage.tap(findWords('일반예매 · YES24 티켓'));
+      await stage.tap(findWords('일반예매'));
       final ticket = await save(stage);
       expect(ticket.source, SiteSource('ticket.yes24.com'));
       expect(ticket.opening, OnceOpening.at(kst(2027, 1, 8, 20)));
@@ -136,7 +136,7 @@ void main() {
     testWidgets('손으로 고른 예매처는 바꾸지 않는다', (tester) async {
       final stage = await paste(tester, twoShops);
       await stage.tapText('티켓링크');
-      await stage.tap(findWords('일반예매 · YES24 티켓'));
+      await stage.tap(findWords('일반예매'));
       final ticket = await save(stage);
       expect(ticket.source, SiteSource('www.ticketlink.co.kr'));
       expect(ticket.opening, OnceOpening.at(kst(2027, 1, 8, 20)));

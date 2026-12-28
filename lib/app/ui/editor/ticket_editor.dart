@@ -493,12 +493,10 @@ class _TicketEditorState extends State<TicketEditor> {
 
   Widget _choice(AppColors colors, NoticeOpening opening) {
     final selected = opening.at == _instant && _every == null;
+    final dim =
+        selected ? colors.background.withValues(alpha: .72) : colors.textDim;
+    // 파는 곳이 저마다 다를 때만 어디인지 함께 적습니다.
     final shops = {for (final o in _found) ?o.seller?.source};
-    final title = [
-      opening.label ?? '예매 오픈',
-      if (opening.seller case final seller? when shops.length > 1)
-        nameOfSource(seller.source),
-    ].join(' · ');
     return Padding(
       padding: const EdgeInsets.only(top: 6),
       child: Pressable(
@@ -515,21 +513,25 @@ class _TicketEditorState extends State<TicketEditor> {
           child: Row(
             children: [
               Expanded(
-                child: Prose(
-                  title,
-                  style: AppText.bodyStrong.copyWith(
-                      color: selected ? colors.background : colors.text),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Prose(
+                      opening.label ?? '예매 오픈',
+                      style: AppText.bodyStrong.copyWith(
+                          color: selected ? colors.background : colors.text),
+                    ),
+                    if (opening.seller case final seller? when shops.length > 1)
+                      Prose(nameOfSource(seller.source),
+                          style: AppText.caption.copyWith(color: dim)),
+                  ],
                 ),
               ),
               const SizedBox(width: 8),
               Text(
                 '${friendlyDate(opening.at, now: instantOf(_nowUs))} '
                 '${clockLabel(opening.at)}',
-                style: AppText.caption.copyWith(
-                  color: selected
-                      ? colors.background.withValues(alpha: .72)
-                      : colors.textDim,
-                ),
+                style: AppText.caption.copyWith(color: dim),
               ),
             ],
           ),
