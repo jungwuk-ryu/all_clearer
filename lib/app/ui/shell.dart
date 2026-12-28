@@ -56,6 +56,15 @@ class _ShellState extends State<Shell> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 작은 창이 다 펼쳐졌을 수 있습니다.
+    if (_services.inbox.text.value != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _fromInbox());
+    }
+  }
+
+  @override
   void dispose() {
     _services.reminders.opened.removeListener(_fromReminder);
     _services.inbox.text.removeListener(_fromInbox);
@@ -81,7 +90,8 @@ class _ShellState extends State<Shell> {
     final text = inbox.text.value;
     if (text == null || !mounted) return;
     // 작은 창으로 떠 있었다면 다 펼쳐진 다음에 엽니다.
-    if (pip.showsApp && pip.active.value) return;
+    final isTiny = AppLayout.isTiny(MediaQuery.sizeOf(context));
+    if (pip.showsApp && (pip.active.value || isTiny)) return;
     inbox.text.value = null;
     unawaited(_create(notice: text));
   }

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../design/app_icons.dart';
 import '../design/layout.dart';
 import '../design/ramp.dart';
+import '../design/system_bars.dart';
 import '../design/tokens.dart';
 import 'buttons.dart';
 import 'prose.dart';
@@ -39,10 +40,7 @@ Future<T?> showAppSheet<T>(
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: 520,
-                maxHeight: math.min(780, layout.size.height - 48),
-              ),
+              constraints: const BoxConstraints(maxWidth: 520, maxHeight: 780),
               child: Material(
                 color: colors.raised,
                 clipBehavior: Clip.antiAlias,
@@ -73,13 +71,19 @@ Future<T?> showAppSheet<T>(
     barrierColor: const Color(0x66060810),
     elevation: 0,
     clipBehavior: Clip.antiAlias,
-    constraints: BoxConstraints(
-      maxHeight: layout.size.height * (full ? .97 : .92),
-    ),
+    constraints: const BoxConstraints(),
     shape: const RoundedSuperellipseBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(34)),
     ),
-    builder: scoped,
+    builder: (context) => ConstrainedBox(
+      // 열 때의 높이로 굳혀 두면 돌리거나 펼친 뒤에도 짧은 채로 남습니다.
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * (full ? .97 : .92),
+      ),
+      // 어두운 카운트다운 위에 밝은 시트가 올라오면 내비게이션 버튼의 색도
+      // 따라 바뀌어야 보입니다.
+      child: SystemBars(over: colors.raised, child: scoped(context)),
+    ),
   );
 }
 

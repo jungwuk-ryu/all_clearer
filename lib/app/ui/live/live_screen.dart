@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../../data/ticket.dart';
 import '../../live/live_session.dart';
 import '../../services/services.dart';
+import '../design/layout.dart';
 import '../design/system_bars.dart';
 import '../design/tokens.dart';
 import '../routes.dart';
@@ -62,13 +63,16 @@ class _LiveScreenState extends State<LiveScreen> {
   @override
   Widget build(BuildContext context) {
     final pip = _services.pip;
+    // 안드로이드는 작은 창에서 나왔다고 먼저 알리고 창은 조금 뒤에 키웁니다. 그사이
+    // 전체 화면을 작은 창에 욱여넣지 않습니다.
+    final isTiny = AppLayout.isTiny(MediaQuery.sizeOf(context));
     return SystemBars(
       over: Beam.ink,
       child: ColoredBox(
         color: Beam.ink,
         child: ValueListenableBuilder(
           valueListenable: pip.active,
-          builder: (context, active, _) => active && pip.showsApp
+          builder: (context, active, _) => pip.showsApp && (active || isTiny)
               ? PipView(session: _session)
               : LiveView(
                   session: _session,

@@ -58,6 +58,9 @@ class AppLayout {
   static bool hasButtons(double inset) =>
       defaultTargetPlatform == TargetPlatform.android && inset >= 40;
 
+  /// 안드로이드의 작은 창(PiP)만 한지. 화면을 둘로 나눈 창도 이보다는 큽니다.
+  static bool isTiny(Size size) => size.shortestSide < 200;
+
   /// 세로가 아주 짧은 창. 가로로 든 휴대폰이 이렇습니다.
   bool get isShort => size.height < 560;
 

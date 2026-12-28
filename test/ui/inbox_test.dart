@@ -4,6 +4,7 @@ import 'package:allclearer/app/core/timing/opening.dart';
 import 'package:allclearer/app/data/settings.dart';
 import 'package:allclearer/app/ui/editor/ticket_editor.dart';
 import 'package:allclearer/app/ui/live/live_screen.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_services.dart';
@@ -70,6 +71,31 @@ void main() {
     await stage.run(const Duration(milliseconds: 900));
     expect(editor, findsOneWidget);
     await stage.close();
+  });
+
+  testWidgets('작은 창에서 나왔다는 소식이 창이 커지기보다 먼저 와도 제 크기로 연다', (tester) async {
+    for (final device in [Device.buttons, Device.foldOpen]) {
+      final world = await FakeWorld.create(pip: FakePip(showsApp: true));
+      final stage = await Stage.open(tester, device,
+          world: world,
+          setUp: (w) =>
+              w.store.saveTicket(concertTicket(kst(2027, 1, 5, 20).epochUs)));
+      await stage.openFirstTicket();
+      world.pip.active.value = true;
+      await stage.resize(const Size(240, 120));
+      send(world, notice);
+      world.pip.active.value = false;
+      await stage.run(const Duration(milliseconds: 100));
+      expect(editor, findsNothing);
+
+      await stage.resize(device.size, padding: device.padding);
+      await stage.run(const Duration(milliseconds: 900));
+      final sheet = tester.getSize(editor);
+      expect(sheet.height, greaterThan(device.size.height * .8));
+      expect(sheet.width, device == Device.buttons ? 360 : 520);
+      expect(find.text('티켓 만들기').hitTestable(), findsOneWidget);
+      await stage.close();
+    }
   });
 
   testWidgets('처음 켠 사람은 소개를 마친 뒤에 본다', (tester) async {

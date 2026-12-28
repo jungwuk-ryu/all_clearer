@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:allclearer/app/ui/design/system_bars.dart';
 import 'package:allclearer/app/ui/design/tokens.dart';
+import 'package:allclearer/app/ui/editor/ticket_editor.dart';
 import 'package:allclearer/app/ui/shell.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -59,6 +60,22 @@ void main() {
     expect(now().systemNavigationBarIconBrightness, Brightness.light);
     await stage.tapLabel('돌아가기');
     expect(now().systemNavigationBarIconBrightness, Brightness.dark);
+    await stage.close();
+  });
+
+  testWidgets('어두운 화면 위로 밝은 시트가 올라오면 버튼을 어둡게 그린다', (tester) async {
+    final stage = await Stage.open(tester, Device.buttons, setUp: fillWorld);
+    SystemUiOverlayStyle now() => SystemChrome.latestStyle!;
+    await stage.openFirstTicket();
+    stage.world.services.inbox.text.value = '티켓오픈: 1월 8일(금) 20:00 YES24';
+    await stage.run(const Duration(milliseconds: 900));
+    expect(find.byType(TicketEditor), findsOneWidget);
+    // 위쪽 상태 막대는 아직 어두운 카운트다운 위에 있습니다.
+    expect(now().statusBarIconBrightness, Brightness.light);
+    expect(now().systemNavigationBarIconBrightness, Brightness.dark);
+    expect(now().systemNavigationBarColor!.a, 0);
+    await stage.tapLabel('닫기');
+    expect(now().systemNavigationBarIconBrightness, Brightness.light);
     await stage.close();
   });
 
