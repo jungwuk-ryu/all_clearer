@@ -118,8 +118,9 @@ class _TicketEditorState extends State<TicketEditor> {
 
   List<NoticeOpening> _found = const [];
 
-  /// 붙여넣은 글에서 읽은 예매처. 손으로 다른 곳을 고르면 그쪽을 따릅니다.
+  /// 붙여넣은 글에서 읽은 예매처와 주소. 손으로 다르게 고르면 그쪽을 따릅니다.
   TimeSource? _readSource;
+  String? _readUrl;
 
   /// 붙여넣은 글에서 오픈 시각까지 찾았는지.
   bool _filled = false;
@@ -246,9 +247,24 @@ class _TicketEditorState extends State<TicketEditor> {
   static const _guessed = '글만으로는 분명하지 않아 짐작한 시각이에요. 맞는지 확인해 주세요.';
 
   void _sellAt(NoticeSeller seller) {
-    _source = _readSource = seller.source;
-    _style = seller.site?.style ?? _style;
-    _url = seller.url?.toString();
+    final typed = _url != _readUrl;
+    final moves = seller.source != _source;
+    if (moves) _moveTo(seller.source);
+    _readSource = _source;
+    _readUrl = seller.url?.toString();
+    // 손으로 적은 주소는 파는 곳이 바뀌지 않는 한 그대로 둡니다.
+    if (!typed || moves && _url == null) _url = _readUrl;
+  }
+
+  /// 여는 방식은 예매처를 따라갑니다. 주소는 다른 곳의 것이면 버립니다.
+  void _moveTo(TimeSource source) {
+    _source = source;
+    _style = _site?.style;
+    if (source is! SiteSource) return;
+    final host = Uri.tryParse(_url ?? '')?.host ?? '';
+    if (host != source.host && !(_site?.matchesHost(host) ?? false)) {
+      _url = null;
+    }
   }
 
   void _choose(NoticeOpening opening) {
@@ -290,7 +306,7 @@ class _TicketEditorState extends State<TicketEditor> {
       title: _title.text.trim(),
       source: source,
       opening: opening,
-      style: _style ?? _site?.style,
+      style: _style ?? _site?.style ?? Ticket.defaultStyle,
       category: _category ?? _site?.category ?? TicketCategory.etc,
       url: _url,
       clearUrl: _url == null || _url!.trim().isEmpty,
@@ -627,14 +643,8 @@ class _TicketEditorState extends State<TicketEditor> {
 
   void _pick(TimeSource source) {
     if (source == _source) return;
-    _source = source;
-    // 여는 방식과 종류는 예매처를 따라갑니다. 주소는 다른 곳의 것이면 버립니다.
-    _style = _site?.style;
+    _moveTo(source);
     _category = _site?.category;
-    final host = Uri.tryParse(_url ?? '')?.host ?? '';
-    if (source is SiteSource && !(_site?.matchesHost(host) ?? false)) {
-      _url = null;
-    }
   }
 
   Widget _details(AppColors colors) {
