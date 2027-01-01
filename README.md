@@ -108,9 +108,9 @@ flutter test                       # 단위 시험과 화면 훑기
 DEVICE=duo-half flutter test test/ui   # 다른 기기 모양으로 훑기
 ```
 
-`ios/`, `macos/`, `pubspec`가 바뀌면 GitHub Actions가 iOS와 macOS를 서명 없이 빌드해 봅니다(`.github/workflows/apple.yml`). 비공개 파일 자리는 가짜 값으로 채웁니다.
-
 `DEVICE`에는 `phone`, `small`, `buttons`, `buttons-side`, `landscape`, `tablet`, `tablet-tall`, `duo-closed`, `duo-open`, `duo-half`, `fold-open`, `fold-tent`, `fold-book`, `flip-tent`를 쓸 수 있습니다. `TEXT=1.5`를 주면 기기에서 글자를 키운 모습으로 훑고, `SHOT_DIR`을 주면 화면마다 사진을 남깁니다.
+
+`ios/`, `macos/`, `pubspec`가 바뀌면 GitHub Actions가 iOS와 macOS를 서명 없이 빌드해 봅니다(`.github/workflows/apple.yml`). 비공개 파일 자리는 가짜 값으로 채웁니다.
 
 ### 스토어에 올리기 전에
 
