@@ -20,13 +20,13 @@ concurrency:
 
 jobs:
   build:
-    name: ${{ matrix.platform }}
+    name: ${{ matrix.target }}
     runs-on: xcode-27
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        platform: [ios, macos]
+        target: [ios, macos, ios-test]
     steps:
       - uses: actions/checkout@v6
 
@@ -81,17 +81,39 @@ jobs:
       - run: flutter pub get --enforce-lockfile
 
       - name: iOS 배포용 빌드
-        if: matrix.platform == 'ios'
+        if: matrix.target == 'ios'
         run: flutter build ios --release --no-codesign --no-pub
 
-      - name: 작은 창의 시간표 시험 (시뮬레이터)
-        if: matrix.platform == 'ios'
+      - name: 시험용 빌드
+        if: matrix.target == 'ios-test'
+        timeout-minutes: 30
         run: |
           flutter build ios --config-only --debug --simulator --no-pub
-          device=$(xcrun simctl list devices available | grep -oE 'iPhone[^(]*\([0-9A-F-]{36}\)' | head -1 | grep -oE '[0-9A-F-]{36}')
-          xcodebuild test -quiet -workspace ios/Runner.xcworkspace -scheme Runner \
-            -destination "id=$device" -only-testing:RunnerTests CODE_SIGNING_ALLOWED=NO
+          device=$(xcrun simctl list devices available | grep -E '^ +iPhone' | grep -oE '[0-9A-F-]{36}' | head -1)
+          echo "DEVICE=$device" >> "$GITHUB_ENV"
+          xcodebuild build-for-testing -workspace ios/Runner.xcworkspace -scheme Runner \
+            -destination "id=$device" -derivedDataPath "$RUNNER_TEMP/derived" CODE_SIGNING_ALLOWED=NO
+
+      - name: 시뮬레이터 켜기
+        if: matrix.target == 'ios-test'
+        timeout-minutes: 10
+        run: xcrun simctl bootstatus "$DEVICE" -b
+
+      - name: 작은 창의 시간표 시험
+        if: matrix.target == 'ios-test'
+        timeout-minutes: 10
+        run: |
+          xcodebuild test-without-building -workspace ios/Runner.xcworkspace -scheme Runner \
+            -destination "id=$DEVICE" -derivedDataPath "$RUNNER_TEMP/derived" \
+            -parallel-testing-enabled NO -only-testing:RunnerTests
+
+      - name: 시험이 실패했을 때의 앱 기록
+        if: failure() && matrix.target == 'ios-test'
+        timeout-minutes: 3
+        run: |
+          xcrun simctl spawn "$DEVICE" log show --last 10m --style compact --predicate 'process == "Runner"' | tail -150
+          find ~/Library/Logs/DiagnosticReports -name 'Runner*' -exec head -c 6000 {} \;
 
       - name: macOS 배포용 빌드
-        if: matrix.platform == 'macos'
+        if: matrix.target == 'macos'
         run: flutter build macos --release --no-pub
