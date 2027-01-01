@@ -50,7 +50,7 @@ jobs:
 
           class DefaultFirebaseOptions {
             static FirebaseOptions get currentPlatform => const FirebaseOptions(
-                  apiKey: 'stub',
+                  apiKey: 'A00000000000000000000000000000000000000',
                   appId: '1:000000000000:ios:0000000000000000000000',
                   messagingSenderId: '000000000000',
                   projectId: 'stub',
@@ -72,7 +72,7 @@ jobs:
           DART
           plist=ios/Runner/GoogleService-Info.plist
           plutil -create xml1 "$plist"
-          plutil -insert API_KEY -string stub "$plist"
+          plutil -insert API_KEY -string A00000000000000000000000000000000000000 "$plist"
           plutil -insert BUNDLE_ID -string com.jungwuk.allclearer "$plist"
           plutil -insert GCM_SENDER_ID -string 000000000000 "$plist"
           plutil -insert GOOGLE_APP_ID -string 1:000000000000:ios:0000000000000000000000 "$plist"
@@ -84,35 +84,62 @@ jobs:
         if: matrix.target == 'ios'
         run: flutter build ios --release --no-codesign --no-pub
 
-      - name: 시험용 빌드
+      # 러너가 작아 시뮬레이터를 켜면 멎습니다. 계산만 보는 시험이라 맥에서 바로 돌립니다.
+      - name: 작은 창의 시간표 시험
+        if: matrix.target == 'ios-test'
+        timeout-minutes: 10
+        run: |
+          package="$RUNNER_TEMP/timeline"
+          mkdir -p "$package/Sources/Runner" "$package/Tests/RunnerTests"
+          cp ios/Runner/PipTimeline.swift "$package/Sources/Runner/"
+          cp ios/RunnerTests/RunnerTests.swift "$package/Tests/RunnerTests/"
+          cat > "$package/Package.swift" <<'SWIFT'
+          // swift-tools-version:6.0
+          import PackageDescription
+
+          let package = Package(
+            name: "Timeline",
+            platforms: [.macOS(.v12)],
+            targets: [
+              .target(name: "Runner"),
+              .testTarget(name: "RunnerTests", dependencies: ["Runner"]),
+            ],
+            swiftLanguageModes: [.v5]
+          )
+          SWIFT
+          swift test --package-path "$package"
+          flutter test --no-pub test/native
+
+      - name: 시뮬레이터용 빌드와 시험 코드 컴파일
         if: matrix.target == 'ios-test'
         timeout-minutes: 30
         run: |
           flutter build ios --config-only --debug --simulator --no-pub
-          device=$(xcrun simctl list devices available | grep -E '^ +iPhone' | grep -oE '[0-9A-F-]{36}' | head -1)
-          echo "DEVICE=$device" >> "$GITHUB_ENV"
-          xcrun simctl list devices available
           xcodebuild build-for-testing -quiet -workspace ios/Runner.xcworkspace -scheme Runner \
-            -destination "id=$device" -derivedDataPath "$RUNNER_TEMP/derived"
+            -destination "generic/platform=iOS Simulator" -derivedDataPath "$RUNNER_TEMP/derived" ARCHS=arm64
 
-      - name: 시뮬레이터 켜기
+      - name: 앱 띄워 보기
         if: matrix.target == 'ios-test'
-        timeout-minutes: 10
-        run: xcrun simctl bootstatus "$DEVICE" -b
-
-      - name: 앱만 띄워 보기
-        if: matrix.target == 'ios-test'
-        timeout-minutes: 5
+        timeout-minutes: 25
         run: |
-          usage() { date +%T; top -l 1 -o mem -n 8 -stats pid,command,cpu,mem | grep -vE '^(Networks|Disks|SharedLibs|VM|$)'; }
-          usage
+          device=$(xcrun simctl list devices available | sed -n '/-- iOS 27.0/,/-- iOS 27.1/p' | grep 'iPhone 17e' | grep -oE '[0-9A-F-]{36}' | head -1)
+          sudo mdutil -a -i off > /dev/null || true
           mkdir -p shots
-          xcrun simctl install "$DEVICE" "$RUNNER_TEMP/derived/Build/Products/Debug-iphonesimulator/Runner.app"
-          xcrun simctl launch "$DEVICE" com.jungwuk.allclearer
-          for i in 1 2 3 4 5; do sleep 12; usage; done
-          xcrun simctl io "$DEVICE" screenshot shots/home.png
-          xcrun simctl spawn "$DEVICE" log show --last 2m --style compact --predicate 'process == "Runner" AND (subsystem == "" OR messageType >= 16)' | cut -c1-300 | head -80
-          xcrun simctl terminate "$DEVICE" com.jungwuk.allclearer || echo "앱이 이미 꺼져 있음"
+          load() { sysctl -n vm.loadavg | awk '{print int($2)}'; }
+          xcrun simctl boot "$device"
+          for i in $(seq 1 45); do sleep 20; l=$(load); echo "$(date +%T) load $l"; [ "$i" -gt 6 ] && [ "$l" -lt 8 ] && break; done
+          xcrun simctl install "$device" "$RUNNER_TEMP/derived/Build/Products/Debug-iphonesimulator/Runner.app"
+          xcrun simctl launch "$device" com.jungwuk.allclearer
+          for i in 1 2 3 4; do
+            sleep 20; echo "$(date +%T) load $(load)"
+            ps -Ao pid,pcpu,rss,comm | grep 'Runner.app/Runner' | grep -v grep || echo "앱이 떠 있지 않음"
+          done
+          xcrun simctl io "$device" screenshot shots/home.png
+
+      - name: 꺼진 기록
+        if: always() && matrix.target == 'ios-test'
+        timeout-minutes: 2
+        run: find ~/Library/Logs/DiagnosticReports -name 'Runner*' -exec head -c 9000 {} \;
 
       - uses: actions/upload-artifact@v4
         if: always() && matrix.target == 'ios-test'
@@ -120,17 +147,6 @@ jobs:
           name: shots
           path: shots
           if-no-files-found: ignore
-
-      - name: 작은 창의 시간표 시험
-        if: matrix.target == 'ios-test'
-        timeout-minutes: 8
-        run: |
-          (for i in $(seq 1 12); do sleep 20; date +%T; top -l 1 -o mem -n 6 -stats pid,command,cpu,mem | tail -6; done; echo "너무 오래 걸려 멈춤"; pkill -9 xcodebuild; xcrun simctl shutdown all) &
-          watch=$!
-          xcodebuild test-without-building -workspace ios/Runner.xcworkspace -scheme Runner \
-            -destination "id=$DEVICE" -derivedDataPath "$RUNNER_TEMP/derived" \
-            -parallel-testing-enabled NO -only-testing:RunnerTests
-          kill $watch
 
       - name: macOS 배포용 빌드
         if: matrix.target == 'macos'
