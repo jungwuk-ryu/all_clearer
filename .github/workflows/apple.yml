@@ -84,7 +84,7 @@ jobs:
         if: matrix.target == 'ios'
         run: flutter build ios --release --no-codesign --no-pub
 
-      # 러너가 작아 시뮬레이터를 켜면 멎습니다. 계산만 보는 시험이라 맥에서 바로 돌립니다.
+      # 러너가 작아 시뮬레이터가 안정되는 데만 15분이 걸립니다. 계산만 보는 시험이라 맥에서 바로 돌립니다.
       - name: 작은 창의 시간표 시험
         if: matrix.target == 'ios-test'
         timeout-minutes: 10
@@ -117,36 +117,6 @@ jobs:
           flutter build ios --config-only --debug --simulator --no-pub
           xcodebuild build-for-testing -quiet -workspace ios/Runner.xcworkspace -scheme Runner \
             -destination "generic/platform=iOS Simulator" -derivedDataPath "$RUNNER_TEMP/derived" ARCHS=arm64
-
-      - name: 앱 띄워 보기
-        if: matrix.target == 'ios-test'
-        timeout-minutes: 25
-        run: |
-          device=$(xcrun simctl list devices available | sed -n '/-- iOS 27.0/,/-- iOS 27.1/p' | grep 'iPhone 17e' | grep -oE '[0-9A-F-]{36}' | head -1)
-          sudo mdutil -a -i off > /dev/null || true
-          mkdir -p shots
-          load() { sysctl -n vm.loadavg | awk '{print int($2)}'; }
-          xcrun simctl boot "$device"
-          for i in $(seq 1 45); do sleep 20; l=$(load); echo "$(date +%T) load $l"; [ "$i" -gt 6 ] && [ "$l" -lt 8 ] && break; done
-          xcrun simctl install "$device" "$RUNNER_TEMP/derived/Build/Products/Debug-iphonesimulator/Runner.app"
-          xcrun simctl launch "$device" com.jungwuk.allclearer
-          for i in 1 2 3 4; do
-            sleep 20; echo "$(date +%T) load $(load)"
-            ps -Ao pid,pcpu,rss,comm | grep 'Runner.app/Runner' | grep -v grep || echo "앱이 떠 있지 않음"
-          done
-          xcrun simctl io "$device" screenshot shots/home.png
-
-      - name: 꺼진 기록
-        if: always() && matrix.target == 'ios-test'
-        timeout-minutes: 2
-        run: find ~/Library/Logs/DiagnosticReports -name 'Runner*' -exec head -c 9000 {} \;
-
-      - uses: actions/upload-artifact@v4
-        if: always() && matrix.target == 'ios-test'
-        with:
-          name: shots
-          path: shots
-          if-no-files-found: ignore
 
       - name: macOS 배포용 빌드
         if: matrix.target == 'macos'
