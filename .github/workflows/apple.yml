@@ -1,0 +1,97 @@
+# iOS와 macOS가 컴파일되는지 봅니다. 서명하지 않으므로 기기에 깔거나 올릴 수는 없습니다.
+name: Apple
+
+on:
+  push:
+    paths:
+      - ios/**
+      - macos/**
+      - pubspec.yaml
+      - pubspec.lock
+      - .github/workflows/apple.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apple-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.platform }}
+    runs-on: xcode-27
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ios, macos]
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Flutter 설치
+        run: |
+          git clone --quiet --depth 1 --branch 3.50.4 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+
+      - name: 도구 버전
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks
+          flutter --version
+
+      # 저장소에 없는 비공개 파일 자리에 아무 값이나 넣습니다. 컴파일에만 씁니다.
+      - name: 비공개 파일 자리 채우기
+        run: |
+          mkdir -p lib/app/privates
+          cat > lib/firebase_options.dart <<'DART'
+          import 'package:firebase_core/firebase_core.dart' show FirebaseOptions;
+
+          class DefaultFirebaseOptions {
+            static FirebaseOptions get currentPlatform => const FirebaseOptions(
+                  apiKey: 'stub',
+                  appId: '1:000000000000:ios:0000000000000000000000',
+                  messagingSenderId: '000000000000',
+                  projectId: 'stub',
+                );
+          }
+          DART
+          cat > lib/app/privates/my_ad_unit_ids.dart <<'DART'
+          import '../services/ad_service.dart';
+
+          class MyAdUnitIds extends AdUnitIds {
+            @override
+            String getAppOpenAdId() => 'ca-app-pub-3940256099942544/5575463023';
+          }
+          DART
+          cat > lib/app/privates/firebase_function_helper.dart <<'DART'
+          class FirebaseFunctionHelper {
+            String get baseUrl => 'http://localhost:8787/getServerTime';
+          }
+          DART
+          plist=ios/Runner/GoogleService-Info.plist
+          plutil -create xml1 "$plist"
+          plutil -insert API_KEY -string stub "$plist"
+          plutil -insert BUNDLE_ID -string com.jungwuk.allclearer "$plist"
+          plutil -insert GCM_SENDER_ID -string 000000000000 "$plist"
+          plutil -insert GOOGLE_APP_ID -string 1:000000000000:ios:0000000000000000000000 "$plist"
+          plutil -insert PROJECT_ID -string stub "$plist"
+
+      - run: flutter pub get --enforce-lockfile
+
+      - name: iOS 배포용 빌드
+        if: matrix.platform == 'ios'
+        run: flutter build ios --release --no-codesign --no-pub
+
+      - name: 작은 창의 시간표 시험 (시뮬레이터)
+        if: matrix.platform == 'ios'
+        run: |
+          flutter build ios --config-only --debug --simulator --no-pub
+          device=$(xcrun simctl list devices available | grep -oE 'iPhone[^(]*\([0-9A-F-]{36}\)' | head -1 | grep -oE '[0-9A-F-]{36}')
+          xcodebuild test -quiet -workspace ios/Runner.xcworkspace -scheme Runner \
+            -destination "id=$device" -only-testing:RunnerTests CODE_SIGNING_ALLOWED=NO
+
+      - name: macOS 배포용 빌드
+        if: matrix.platform == 'macos'
+        run: flutter build macos --release --no-pub
